@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ENEMY_TEMPLATES, FACTION_META, WORLD_NODES } from '../engine/world';
+import { CARD_COVER_ART, ENEMY_TEMPLATES, FACTION_META, WORLD_NODES } from '../engine/world';
 import { FactionId, GameState } from '../engine/types';
 import { CompanionPortrait, EnemyArtPlate, StatGaugeBar } from './GameVisuals';
 import { BrassCornerFiligree, EngravedDivider, FactionSigilSvg } from './OrnamentFrames';
@@ -51,18 +51,18 @@ export function GuildCodexModal({
       aria-modal="true"
       aria-label="碎疆行会见闻录"
     >
-      <div className="relative max-w-5xl w-full max-h-[90vh] rounded-lg bg-[#131015] border border-[#4a3c2d] shadow-2xl overflow-hidden flex flex-col animate-modal-pop">
+      <div className="relative max-w-5xl w-full max-h-[90vh] rounded-lg bg-[#1a1622] border border-[#68533b] shadow-2xl overflow-hidden flex flex-col animate-modal-pop">
         <BrassCornerFiligree />
 
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-[#2b242c] bg-[#0f0d11] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 border-b border-[#382f3f] bg-[#15121c] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <BookOpen className="w-5 h-5 text-[#c89b54] shrink-0" />
+            <BookOpen className="w-5 h-5 text-[#e0b86b] shrink-0" />
             <div className="min-w-0">
-              <div className="font-display text-base md:text-lg font-bold text-[#f4ecda] truncate">
+              <div className="font-display text-base md:text-lg font-bold text-[#faf3e2] truncate">
                 碎疆行会见闻录
               </div>
-              <div className="text-[11px] font-data text-[#9e9484] truncate">
+              <div className="text-[11px] font-data text-[#b8ae9c] truncate">
                 {state.playerName} · {state.originTitle} · 第 {state.day} 天 · 已清剿{' '}
                 {state.killsCount} 批强敌
               </div>
@@ -70,7 +70,7 @@ export function GuildCodexModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1 p-1 rounded-md bg-[#161419] border border-[#2d2730]">
+            <div className="flex items-center gap-1 p-1 rounded-md bg-[#201b29] border border-[#3c3345]">
               {(
                 [
                   { id: 'atlas', label: '风物志', icon: Compass },
@@ -87,8 +87,8 @@ export function GuildCodexModal({
                     onClick={() => setTab(t.id)}
                     className={`py-1 px-2.5 rounded text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                       active
-                        ? 'bg-[#c89b54]/20 text-[#f4ecda] border border-[#c89b54]/50'
-                        : 'text-[#968c7d] hover:text-[#e6dec8] border border-transparent'
+                        ? 'bg-[#c89b54]/24 text-[#faf3e2] border border-[#e0b86b]/60'
+                        : 'text-[#b5aa98] hover:text-[#f4ecda] border border-transparent'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -102,7 +102,7 @@ export function GuildCodexModal({
               type="button"
               onClick={onClose}
               aria-label="关闭见闻录"
-              className="py-1.5 px-3 rounded border border-[#3c323a] bg-[#1a161c] hover:border-[#c89b54] text-xs text-[#e6dec8] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="py-1.5 px-3 rounded border border-[#4a3f4f] bg-[#231d2c] hover:border-[#e0b86b] text-xs text-[#f0e7d5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <X className="w-3.5 h-3.5" />
               <span>关闭</span>
@@ -114,7 +114,7 @@ export function GuildCodexModal({
         <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 bg-parchment-grain space-y-5">
           {tab === 'atlas' && (
             <>
-              <div className="text-xs text-[#a59b8b] leading-relaxed">
+              <div className="text-xs text-[#c4b8a4] leading-relaxed">
                 灰轮行会穿行碎疆走廊所绘的六处核心据点手记。点击任意据点画幅可展开战略大舆图并规划行军路线。
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -123,33 +123,33 @@ export function GuildCodexModal({
                   return (
                     <div
                       key={n.id}
-                      className={`rounded-lg overflow-hidden border bg-[#161318] flex flex-col transition-colors ${
-                        isHere ? 'border-[#c89b54]' : 'border-[#2f2931] hover:border-[#5e4e3b]'
+                      className={`rounded-lg overflow-hidden border bg-[#201c28] flex flex-col transition-colors ${
+                        isHere ? 'border-[#e0b86b]' : 'border-[#3d3446] hover:border-[#786145]'
                       }`}
                     >
-                      <div className="relative aspect-[16/9] bg-[#0e0c10] overflow-hidden">
+                      <div className="relative aspect-[16/9] bg-[#14111a] overflow-hidden">
                         <img
                           src={n.backdrop}
                           alt={n.name}
                           referrerPolicy="no-referrer"
                           decoding="async"
-                          className="w-full h-full object-cover object-center"
+                          className="w-full h-full object-cover object-center brightness-[1.12] contrast-[1.05]"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#161318] via-transparent to-black/25" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#201c28] via-transparent to-black/15" />
                         <div className="absolute bottom-2.5 left-3.5 right-3.5 flex items-end justify-between gap-2">
                           <div>
-                            <div className="font-display text-base font-bold text-[#f4ecda]">
+                            <div className="font-display text-base font-bold text-[#faf3e2]">
                               {n.name}
                             </div>
-                            <div className="text-[11px] text-[#cfc5b0]">{n.subtitle}</div>
+                            <div className="text-[11px] text-[#e3d9c3]">{n.subtitle}</div>
                           </div>
                           <span
                             className={`text-[11px] font-data whitespace-nowrap ${
                               isHere
-                                ? 'text-[#e6c27a]'
+                                ? 'text-[#f0cb7f]'
                                 : n.danger >= 3
-                                ? 'text-[#e07670]'
-                                : 'text-[#9b9181]'
+                                ? 'text-[#eb837d]'
+                                : 'text-[#c4b8a4]'
                             }`}
                           >
                             {isHere ? '当前驻扎' : `危险度 ${'★'.repeat(n.danger)}`}
@@ -183,8 +183,24 @@ export function GuildCodexModal({
 
           {tab === 'companions' && (
             <>
-              <div className="text-xs text-[#a59b8b] leading-relaxed">
-                六位随行或潜伏于碎疆酒馆的同行者档案。随着同行天数与信任度提升，各自深埋的隐秘将逐层解锁。
+              <div className="rounded-lg border border-[#5c4832] bg-[#201b28] overflow-hidden grid grid-cols-1 md:grid-cols-[200px_1fr] items-center">
+                <div className="aspect-[4/3] md:aspect-auto md:h-full overflow-hidden">
+                  <img
+                    src={CARD_COVER_ART}
+                    alt="灰轮行会群像画卷"
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    className="w-full h-full object-cover object-[center_22%] brightness-[1.1] contrast-[1.05]"
+                  />
+                </div>
+                <div className="p-4 space-y-1.5">
+                  <div className="font-display text-sm font-bold text-[#f0cb7f]">
+                    灰轮行会 · 篝火边的一夜
+                  </div>
+                  <p className="text-xs text-[#dfd5be] leading-relaxed">
+                    六位随行或潜伏于碎疆酒馆的同行者档案。随着同行天数与信任度提升，各自深埋的隐秘将逐层解锁。
+                  </p>
+                </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {state.companions.map((c) => {
@@ -192,12 +208,12 @@ export function GuildCodexModal({
                   return (
                     <div
                       key={c.id}
-                      className={`p-4 rounded-lg border bg-[#161318] space-y-3 ${
+                      className={`p-4 rounded-lg border bg-[#201c28] space-y-3 ${
                         deadOrGone
-                          ? 'border-[#3d2528] opacity-75'
+                          ? 'border-[#543236] opacity-75'
                           : c.recruited
-                          ? 'border-[#332c36]'
-                          : 'border-[#27222a]'
+                          ? 'border-[#453b4d]'
+                          : 'border-[#362f3d]'
                       }`}
                     >
                       <div className="flex items-start gap-3.5">

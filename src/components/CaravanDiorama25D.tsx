@@ -102,16 +102,16 @@ function getMoodOverlayStyle(
 } {
   if (resolvedMood === 'day') {
     return {
-      filter: 'brightness(1.06) contrast(1.03) saturate(1.02)',
-      tintClass: 'bg-[#1a1c22]/10',
+      filter: 'brightness(1.16) contrast(1.04) saturate(1.05)',
+      tintClass: 'bg-[#1a1c22]/4',
       glowGradient:
-        'radial-gradient(circle at 58% 72%, rgba(255, 224, 168, 0.14) 0%, transparent 48%)',
+        'radial-gradient(circle at 58% 72%, rgba(255, 224, 168, 0.16) 0%, transparent 48%)',
     };
   }
   if (resolvedMood === 'dusk') {
     return {
-      filter: 'brightness(0.95) contrast(1.06) saturate(1.06) sepia(0.08)',
-      tintClass: 'bg-[#361c22]/22',
+      filter: 'brightness(1.08) contrast(1.06) saturate(1.08) sepia(0.06)',
+      tintClass: 'bg-[#361c22]/12',
       glowGradient:
         focus === 'forge'
           ? 'radial-gradient(circle at 38% 64%, rgba(242, 132, 54, 0.24) 0%, transparent 52%)'
@@ -119,8 +119,8 @@ function getMoodOverlayStyle(
     };
   }
   return {
-    filter: 'brightness(0.88) contrast(1.09) saturate(1.04)',
-    tintClass: 'bg-[#080a14]/34',
+    filter: 'brightness(1.05) contrast(1.08) saturate(1.06)',
+    tintClass: 'bg-[#080a14]/15',
     glowGradient:
       focus === 'forge'
         ? 'radial-gradient(circle at 38% 62%, rgba(245, 138, 52, 0.30) 0%, transparent 55%)'
@@ -418,12 +418,12 @@ export function CaravanCompact25DCard({
   }
 
   return (
-    <div className="relative rounded-lg border border-[#3a312c] bg-[#100e13] overflow-hidden">
+    <div className="relative rounded-lg border border-[#59493a] bg-[#1a1622] overflow-hidden shadow-md">
       <BrassCornerFiligree />
 
-      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#252028] bg-[#141117]">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#342c3b] bg-[#201b29]">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold text-[#e6dec8] truncate">
+          <div className="text-[11px] font-semibold text-[#f4ecda] truncate">
             2.5D 车队绘卷 · {nodeName}
           </div>
           <div className="text-[10px] font-data mt-0.5" style={{ color: hullColor }}>
@@ -434,7 +434,7 @@ export function CaravanCompact25DCard({
           <button
             type="button"
             onClick={() => onExpand('overview')}
-            className="flex items-center gap-1 py-1 px-2 rounded border border-[#4a3d2d] bg-[#1d1814] hover:border-[#c89b54] text-[11px] text-[#e6c27a] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            className="flex items-center gap-1 py-1 px-2 rounded border border-[#6e5638] bg-[#29211a] hover:border-[#f0cb7f] text-[11px] text-[#f0cb7f] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             <Maximize2 className="w-3 h-3" />
             <span>全屏检视</span>
@@ -447,7 +447,7 @@ export function CaravanCompact25DCard({
         style={{ '--px': 0, '--py': 0 } as CSSProperties}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        className="relative aspect-[16/9] w-full overflow-hidden bg-[#0a090c] select-none"
+        className="relative aspect-[16/9] w-full overflow-hidden bg-[#14111a] select-none"
       >
         {/* Distant horizon ambient backdrop layer (pure transform, zero costly live blur filter) */}
         {nodeBackdrop && (
@@ -457,7 +457,7 @@ export function CaravanCompact25DCard({
             aria-hidden="true"
             referrerPolicy="no-referrer"
             decoding="async"
-            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-22"
             style={{
               transform:
                 'scale(1.08) translate3d(calc(var(--px) * -3px), calc(var(--py) * -2px), 0)',
@@ -491,7 +491,7 @@ export function CaravanCompact25DCard({
           className="pointer-events-none absolute inset-0"
           style={{ background: moodStyle.glowGradient }}
         />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0d0c0e]/90 via-transparent to-[#0d0c0e]/35" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#131018]/65 via-transparent to-[#131018]/18" />
 
         <EmberOverlayCanvas mood={resolvedMood} weather={weather} density="compact" />
 
@@ -512,9 +512,9 @@ export function CaravanCompact25DCard({
                 onClick={() => onExpand?.(pin.id)}
                 title={`检视${pin.label}细节 · Lv.${lvl}`}
                 style={{ left: pin.x, top: pin.y }}
-                className="group -translate-x-1/2 -translate-y-1/2 absolute flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#120f15]/88 border border-[#6e5637] hover:border-[#e6c27a] hover:bg-[#1f1916] text-[10px] font-data text-[#f2e8d4] cursor-pointer shadow-md transition-colors whitespace-nowrap"
+                className="group -translate-x-1/2 -translate-y-1/2 absolute flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1b1620]/90 border border-[#8a6d43] hover:border-[#f4d68c] hover:bg-[#2a211a] text-[10px] font-data text-[#f8f0dc] cursor-pointer shadow-md transition-colors whitespace-nowrap"
               >
-                <span className="w-1.5 h-1.5 rotate-45 bg-[#e6c27a] shrink-0" />
+                <span className="w-1.5 h-1.5 rotate-45 bg-[#f0cb7f] shrink-0" />
                 <span>
                   {pin.label} Lv.{lvl}
                 </span>
@@ -524,9 +524,9 @@ export function CaravanCompact25DCard({
         </div>
       </div>
 
-      <div className="px-3 py-1.5 bg-[#120f14] border-t border-[#231e26] flex items-center justify-between text-[10px] font-data text-[#9a9080]">
+      <div className="px-3 py-1.5 bg-[#1c1824] border-t border-[#322a3a] flex items-center justify-between text-[10px] font-data text-[#b8ae9c]">
         <span>铁炉 Lv.{forgeLevel} · 医疗 Lv.{infirmaryLevel} · 主帅 Lv.{wagonsLevel}</span>
-        <span className="text-[#c89b54]">点击车厢标牌检视特写</span>
+        <span className="text-[#e0b86b]">点击车厢标牌检视特写</span>
       </div>
     </div>
   );
@@ -743,7 +743,7 @@ export function CaravanDiorama25DModal({
             className="pointer-events-none absolute inset-0"
             style={{ background: moodStyle.glowGradient }}
           />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b090d] via-transparent to-[#0b090d]/30" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#120f17]/80 via-transparent to-[#120f17]/15" />
 
           <EmberOverlayCanvas mood={resolvedMood} weather={weather} density="normal" />
 
@@ -769,13 +769,13 @@ export function CaravanDiorama25DModal({
                     type="button"
                     onClick={() => setFocus(pin.id)}
                     style={{ left: pin.x, top: pin.y }}
-                    className="group -translate-x-1/2 -translate-y-1/2 absolute flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#120f15]/90 border border-[#7c613d] hover:border-[#f0ca7d] hover:bg-[#231b15] text-xs font-data text-[#f4ecda] cursor-pointer shadow-lg transition-colors whitespace-nowrap"
+                    className="group -translate-x-1/2 -translate-y-1/2 absolute flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#1b1620]/90 border border-[#8e6f45] hover:border-[#f4d68c] hover:bg-[#2b211a] text-xs font-data text-[#f8f0dc] cursor-pointer shadow-lg transition-colors whitespace-nowrap"
                   >
-                    <span className="w-2 h-2 rotate-45 bg-[#e6c27a] shrink-0" />
+                    <span className="w-2 h-2 rotate-45 bg-[#f0cb7f] shrink-0" />
                     <span>
                       {WAGON_META[pin.id].label} · Lv.{lvl}
                     </span>
-                    <Eye className="w-3 h-3 text-[#c89b54] opacity-80 group-hover:opacity-100" />
+                    <Eye className="w-3 h-3 text-[#e0b86b] opacity-85 group-hover:opacity-100" />
                   </button>
                 );
               })}
@@ -783,15 +783,15 @@ export function CaravanDiorama25DModal({
           )}
 
           {/* Editorial Bottom Spec Caption inside frame */}
-          <div className="pointer-events-none absolute bottom-0 inset-x-0 px-4 md:px-6 py-3.5 flex flex-col sm:flex-row sm:items-end justify-between gap-2 bg-gradient-to-t from-[#0a080c]/95 via-[#0a080c]/75 to-transparent">
+          <div className="pointer-events-none absolute bottom-0 inset-x-0 px-4 md:px-6 py-3.5 flex flex-col sm:flex-row sm:items-end justify-between gap-2 bg-gradient-to-t from-[#120f17]/92 via-[#120f17]/65 to-transparent">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#e6c27a]">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#f0cb7f]">
                 <SpecIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>{activeSpecs.badge}</span>
               </div>
-              <p className="mt-1 text-xs text-[#dfd5c0] leading-relaxed">{meta.lore}</p>
+              <p className="mt-1 text-xs text-[#ebe2ce] leading-relaxed">{meta.lore}</p>
             </div>
-            <div className="text-[11px] font-data text-[#b7ac9a] sm:text-right shrink-0">
+            <div className="text-[11px] font-data text-[#c7bba7] sm:text-right shrink-0">
               {activeSpecs.bonus}
             </div>
           </div>

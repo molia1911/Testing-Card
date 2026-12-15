@@ -157,8 +157,8 @@ export function TacticalDrawer({
   const bossNodeIds = activeContracts.filter((c) => c.spawnsBossId).map((c) => c.targetNodeId);
 
   return (
-    <aside className="flex flex-col h-full bg-[#18151e] border-l border-[#3a323e]">
-      <div className="grid grid-cols-4 gap-1 p-2 border-b border-[#342c38] bg-[#141118]">
+    <aside className="flex flex-col h-full bg-[#1b1723] border-l border-[#43394a]">
+      <div className="grid grid-cols-4 gap-1 p-2 border-b border-[#3a3142] bg-[#17131e]">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -169,8 +169,8 @@ export function TacticalDrawer({
               onClick={() => onTabChange(tab.id)}
               className={`py-2 px-2 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-[#2a2430] text-[#f8f1e0] border border-[#d8aa60]/60'
-                  : 'text-[#afa492] hover:text-[#f0e7d5] border border-transparent'
+                  ? 'bg-[#2f2838] text-[#faf3e2] border border-[#e0b86b]/70'
+                  : 'text-[#bfb4a2] hover:text-[#f4ecda] border border-transparent'
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -501,15 +501,15 @@ export function TacticalDrawer({
 
         {activeTab === 'satchel' && (
           <>
-            <div className="p-3 rounded-md bg-[#18151b] border border-[#2a252c] space-y-2">
-              <label htmlFor="heal-target" className="block text-xs text-[#b8ae9c]">
+            <div className="p-3 rounded-md bg-[#221d2a] border border-[#3d3447] space-y-2">
+              <label htmlFor="heal-target" className="block text-xs text-[#cfc5b0]">
                 药物 / 熏香施用对象（0 Token 结算）
               </label>
               <select
                 id="heal-target"
                 value={activeHealTargetId}
                 onChange={(e) => setHealTargetId(e.target.value)}
-                className="w-full px-3 py-2 rounded bg-[#0d0c0e] border border-[#342e35] text-xs text-[#f0e7d5]"
+                className="w-full px-3 py-2 rounded bg-[#14111a] border border-[#453c4d] text-xs text-[#f4ecda]"
               >
                 <option value="self">
                   {state.playerName}（HP {state.playerStats.hp}/{state.playerStats.maxHp} · 压力{' '}
@@ -524,7 +524,7 @@ export function TacticalDrawer({
             </div>
 
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-[#d7ccb8]">行囊物资与战利品</div>
+              <div className="text-xs font-semibold text-[#e6dec8]">行囊物资与战利品</div>
               {state.inventory.map((item) => {
                 const canUse =
                   item.qty > 0 &&
@@ -538,8 +538,8 @@ export function TacticalDrawer({
                     key={item.id}
                     className={`p-3 rounded-md border flex items-start justify-between gap-3 ${
                       item.qty > 0
-                        ? 'bg-[#18151b] border-[#2d2730]'
-                        : 'bg-[#131116] border-[#221e25] opacity-65'
+                        ? 'bg-[#221d2a] border-[#3d3447]'
+                        : 'bg-[#1a1621] border-[#302938] opacity-65'
                     }`}
                   >
                     <div className="flex items-start gap-2.5 min-w-0">
@@ -550,14 +550,14 @@ export function TacticalDrawer({
                         category={item.category}
                       />
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#f0e7d5]">
+                        <div className="text-xs font-semibold text-[#f8f1e0]">
                           {item.name}
-                          <span className="ml-2 font-data text-[#c89b54]">×{item.qty}</span>
+                          <span className="ml-2 font-data text-[#e0b86b]">×{item.qty}</span>
                           {item.contraband && (
-                            <span className="ml-2 text-[11px] text-[#cf6863]">· 违禁品</span>
+                            <span className="ml-2 text-[11px] text-[#eb837d]">· 违禁品</span>
                           )}
                         </div>
-                        <p className="mt-1 text-[11px] text-[#968c7d] leading-relaxed">{item.desc}</p>
+                        <p className="mt-1 text-[11px] text-[#afa492] leading-relaxed">{item.desc}</p>
                       </div>
                     </div>
                     <div className="flex flex-col gap-1.5 shrink-0">
@@ -692,8 +692,8 @@ export function TacticalDrawer({
                       key={c.id}
                       className={`p-3.5 rounded-lg border space-y-3 ${
                         deadOrGone
-                          ? 'bg-[#121013] border-[#332124] opacity-70'
-                          : 'bg-[#18151b] border-[#2c272f]'
+                          ? 'bg-[#1a1620] border-[#452c32] opacity-70'
+                          : 'bg-[#221d2a] border-[#3d3447]'
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -705,10 +705,10 @@ export function TacticalDrawer({
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-semibold text-[#f4ecda] truncate">
+                            <span className="text-sm font-semibold text-[#faf3e2] truncate">
                               {c.name}
                             </span>
-                            <span className="text-[11px] font-data text-[#c89b54] shrink-0">
+                            <span className="text-[11px] font-data text-[#e0b86b] shrink-0">
                               {deadOrGone
                                 ? c.alive
                                   ? '已决裂离队'
@@ -718,21 +718,21 @@ export function TacticalDrawer({
                                 : '不在现场'}
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#b8ae9c] mt-0.5 truncate">
+                          <div className="text-[11px] text-[#cfc5b0] mt-0.5 truncate">
                             {c.title} · {c.factionTag} · {IDEAL_LABELS[c.idealTag]}
                           </div>
-                          <div className="text-[11px] text-[#8d8374] mt-0.5 truncate">
+                          <div className="text-[11px] text-[#afa492] mt-0.5 truncate">
                             {c.role} · 日薪 {c.dailyWage}G
                           </div>
                           {deadOrGone && c.deathNote && (
-                            <div className="mt-1.5 text-xs text-[#cf6863]">{c.deathNote}</div>
+                            <div className="mt-1.5 text-xs text-[#eb837d]">{c.deathNote}</div>
                           )}
                         </div>
                       </div>
 
                       {!deadOrGone && (
                         <>
-                          <div className="p-2.5 rounded-md bg-[#110f14] border border-[#241f28] space-y-2">
+                          <div className="p-2.5 rounded-md bg-[#191520] border border-[#342c3c] space-y-2">
                             <StatGaugeBar
                               label="生命"
                               value={c.hp}

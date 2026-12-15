@@ -174,10 +174,10 @@ export function EnemyArtPlate({
 
   return (
     <div
-      className={`${sizeClass} rounded-md overflow-hidden border shrink-0 bg-[#170f12] ${
+      className={`${sizeClass} rounded-md overflow-hidden border shrink-0 bg-[#1e1519] ${
         isBoss
-          ? 'border-[#c85a54] shadow-[0_0_16px_rgba(200,90,84,0.22)]'
-          : 'border-[#6b463d]'
+          ? 'border-[#e06d67] shadow-[0_0_16px_rgba(224,109,103,0.3)]'
+          : 'border-[#8a5d52]'
       }`}
     >
       <img
@@ -186,7 +186,7 @@ export function EnemyArtPlate({
         referrerPolicy="no-referrer"
         decoding="async"
         onError={() => setFailed(true)}
-        className="w-full h-full object-cover object-center"
+        className="w-full h-full object-cover object-center brightness-[1.1] contrast-[1.05]"
       />
     </div>
   );
@@ -267,7 +267,7 @@ export function CompanionPortrait({
       referrerPolicy="no-referrer"
       decoding="async"
       onError={() => setFailed(true)}
-      className={`${className} rounded-md object-cover border border-[#3b343c] shrink-0 ${
+      className={`${className} rounded-md object-cover border border-[#6c563a] brightness-[1.1] contrast-[1.05] shrink-0 shadow-sm ${
         grayscale ? 'grayscale' : ''
       }`}
     />
@@ -491,16 +491,16 @@ export function ItemArtPlate({
 
   const ringClass =
     category === 'tactical'
-      ? 'border-[#7a4b35]'
+      ? 'border-[#966146]'
       : category === 'medical'
-      ? 'border-[#3d634a]'
+      ? 'border-[#508261]'
       : category === 'trade'
-      ? 'border-[#735c35]'
-      : 'border-[#3b343e]';
+      ? 'border-[#947746]'
+      : 'border-[#554a5b]';
 
   return (
     <div
-      className={`${sizeClass} overflow-hidden border ${ringClass} bg-[#121015] shrink-0 flex items-center justify-center shadow-inner`}
+      className={`${sizeClass} overflow-hidden border ${ringClass} bg-[#1b1721] shrink-0 flex items-center justify-center shadow-inner`}
       title={name}
     >
       {src && !failed ? (
@@ -510,7 +510,7 @@ export function ItemArtPlate({
           referrerPolicy="no-referrer"
           decoding="async"
           onError={() => setFailed(true)}
-          className="w-full h-full object-cover object-center"
+          className="w-full h-full object-cover object-center brightness-[1.12] contrast-[1.06]"
         />
       ) : (
         <ItemFallbackSvg itemId={itemId} />
@@ -552,13 +552,13 @@ export function StatGaugeBar({
   return (
     <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
       <div className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="text-[#9b9181] truncate">{label}</span>
+        <span className="text-[#bfb4a2] truncate">{label}</span>
         <span className="font-data whitespace-nowrap" style={{ color: palette.text }}>
           {value}/{max}
           {statusText ? ` · ${statusText}` : ''}
         </span>
       </div>
-      <div className="relative h-2 rounded-sm bg-[#211c24] border border-[#322b35] overflow-hidden">
+      <div className="relative h-2 rounded-sm bg-[#292331] border border-[#42394a] overflow-hidden">
         <div
           className="h-full origin-left transition-transform duration-200"
           style={{
@@ -571,7 +571,7 @@ export function StatGaugeBar({
             {Array.from({ length: segments }).map((_, i) => (
               <div
                 key={i}
-                className={`flex-1 ${i < segments - 1 ? 'border-r border-[#0f0d12]/80' : ''}`}
+                className={`flex-1 ${i < segments - 1 ? 'border-r border-[#14111a]/80' : ''}`}
               />
             ))}
           </div>
@@ -604,7 +604,7 @@ export function RadialVitalDial({
   const dashOffset = c * (1 - ratio);
 
   return (
-    <div className="p-2.5 rounded-lg bg-[#100e13] border border-[#2a242d] flex flex-col items-center text-center gap-1">
+    <div className="p-2.5 rounded-lg bg-[#1d1924] border border-[#3a3142] flex flex-col items-center text-center gap-1">
       <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
         <svg viewBox="0 0 60 60" className="w-full h-full -rotate-90" aria-hidden="true">
           <circle
@@ -612,7 +612,7 @@ export function RadialVitalDial({
             cy="30"
             r={r}
             fill="none"
-            stroke="#241f28"
+            stroke="#2f2838"
             strokeWidth="4.5"
           />
           <circle
@@ -628,13 +628,13 @@ export function RadialVitalDial({
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="font-data text-xs font-semibold text-[#f4ecda] leading-none">
+          <span className="font-data text-xs font-semibold text-[#f8f1e0] leading-none">
             {value}
           </span>
-          <span className="font-data text-[9px] text-[#8d8374] leading-none mt-0.5">/{max}</span>
+          <span className="font-data text-[9px] text-[#afa492] leading-none mt-0.5">/{max}</span>
         </div>
       </div>
-      <div className="text-[11px] font-medium text-[#d7ccb8] leading-tight">{label}</div>
+      <div className="text-[11px] font-medium text-[#e6dcc8] leading-tight">{label}</div>
       {sublabel && (
         <div className="text-[10px] font-data leading-tight" style={{ color: palette.text }}>
           {sublabel}
@@ -655,8 +655,8 @@ export function AttributePipSeal({
 }) {
   const clamped = Math.max(0, Math.min(max, value));
   return (
-    <div className="p-2 rounded bg-[#141117] border border-[#2b252e] flex items-center justify-between gap-2">
-      <span className="text-[11px] text-[#b8ae9c]">{label}</span>
+    <div className="p-2 rounded bg-[#1a1622] border border-[#393042] flex items-center justify-between gap-2">
+      <span className="text-[11px] text-[#cfc5b0]">{label}</span>
       <div className="flex items-center gap-1.5">
         <span className="flex items-center gap-0.5" aria-hidden="true">
           {Array.from({ length: max }).map((_, idx) => (
@@ -664,13 +664,13 @@ export function AttributePipSeal({
               key={idx}
               className={`inline-block w-2 h-2 rotate-45 border ${
                 idx < clamped
-                  ? 'bg-[#c89b54] border-[#e6c27a]'
-                  : 'bg-[#1c1820] border-[#3c3442]'
+                  ? 'bg-[#e0b464] border-[#f6d992]'
+                  : 'bg-[#26202e] border-[#4b4156]'
               }`}
             />
           ))}
         </span>
-        <span className="font-data text-xs font-semibold text-[#e6c27a]">+{value}</span>
+        <span className="font-data text-xs font-semibold text-[#f0cb7f]">+{value}</span>
       </div>
     </div>
   );

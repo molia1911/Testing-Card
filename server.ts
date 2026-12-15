@@ -1,8 +1,10 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'node:fs/promises';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import * as zlib from 'node:zlib';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -10,7 +12,112 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '4mb' }));
+
+const IMAGES_DIR = path.resolve(__dirname, 'src/assets/images');
+const imageAssetCache = new Map<string, { data: Buffer; crc: number }>();
+
+function fastCrc32(buf: Buffer): number {
+  if (typeof zlib.crc32 === 'function') {
+    return zlib.crc32(buf) >>> 0;
+  }
+  return 0;
+}
+
+async function getCachedImageAsset(fileName: string): Promise<{ data: Buffer; crc: number } | null> {
+  const safeName = path.basename(String(fileName || '').trim());
+  if (!safeName || !/^[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/i.test(safeName)) {
+    return null;
+  }
+  const hit = imageAssetCache.get(safeName);
+  if (hit) return hit;
+
+  const resolved = path.resolve(IMAGES_DIR, safeName);
+  if (!resolved.startsWith(IMAGES_DIR + path.sep)) {
+    return null;
+  }
+  try {
+    const data = await fs.readFile(resolved);
+    if (data.length === 0) return null;
+    const entry = { data, crc: fastCrc32(data) };
+    imageAssetCache.set(safeName, entry);
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+async function prewarmImageAssets(): Promise<void> {
+  try {
+    const files = await fs.readdir(IMAGES_DIR);
+    await Promise.all(
+      files
+        .filter((f) => /\.(jpg|jpeg|png|webp)$/i.test(f))
+        .map((f) => getCachedImageAsset(f))
+    );
+  } catch {
+    // Ignore prewarm failure if directory unavailable
+  }
+}
+
+interface ServerZipEntry {
+  path: string;
+  data: Buffer;
+  crc: number;
+  method: 0 | 8;
+  uncompressedSize: number;
+}
+
+function assembleFastZip(entries: ServerZipEntry[]): Buffer {
+  const localParts: Buffer[] = [];
+  const centralParts: Buffer[] = [];
+  let offset = 0;
+
+  for (const entry of entries) {
+    const cleanPath = entry.path.replace(/^\/+/, '').replace(/\\/g, '/');
+    const nameBuf = Buffer.from(cleanPath, 'utf8');
+
+    const localHeader = Buffer.allocUnsafe(30);
+    localHeader.writeUInt32LE(0x04034b50, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(0x0800, 6);
+    localHeader.writeUInt16LE(entry.method, 8);
+    localHeader.writeUInt16LE(0, 10);
+    localHeader.writeUInt16LE(0x0021, 12);
+    localHeader.writeUInt32LE(entry.crc >>> 0, 14);
+    localHeader.writeUInt32LE(entry.data.length, 18);
+    localHeader.writeUInt32LE(entry.uncompressedSize, 22);
+    localHeader.writeUInt16LE(nameBuf.length, 26);
+    localHeader.writeUInt16LE(0, 28);
+
+    const centralHeader = Buffer.allocUnsafe(46);
+    centralHeader.writeUInt32LE(0x02014b50, 0);
+    centralHeader.writeUInt16LE(20, 4);
+    localHeader.copy(centralHeader, 6, 4, 30);
+    centralHeader.writeUInt16LE(0, 32);
+    centralHeader.writeUInt16LE(0, 34);
+    centralHeader.writeUInt16LE(0, 36);
+    centralHeader.writeUInt32LE(0, 38);
+    centralHeader.writeUInt32LE(offset, 42);
+
+    localParts.push(localHeader, nameBuf, entry.data);
+    centralParts.push(centralHeader, nameBuf);
+    offset += localHeader.length + nameBuf.length + entry.data.length;
+  }
+
+  const centralDir = Buffer.concat(centralParts);
+  const eocd = Buffer.allocUnsafe(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(centralDir.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  return Buffer.concat([...localParts, centralDir, eocd]);
+}
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -99,6 +206,88 @@ function clampInt(val: unknown, min: number, max: number): number {
 app.get('/api/health', (_req, res) => {
   const configured = Boolean(getGeminiClient());
   res.json({ ok: true, geminiConfigured: configured });
+});
+
+app.post('/api/export-dshcard', async (req, res) => {
+  const t0 = performance.now();
+  try {
+    const body = req.body as {
+      entries?: Array<{ path: string; content: string }>;
+      assets?: Array<{ zipPath: string; fileName: string }>;
+    };
+
+    const rawEntries = Array.isArray(body?.entries) ? body.entries : [];
+    const rawAssets = Array.isArray(body?.assets) ? body.assets : [];
+    if (rawEntries.length === 0 || rawEntries.length + rawAssets.length > 500) {
+      res.status(400).json({ error: '无效的卡包条目列表' });
+      return;
+    }
+
+    const zipEntries: ServerZipEntry[] = [];
+    const validateZipPath = (p: string) => {
+      const clean = String(p || '').replace(/^\/+/, '').replace(/\\/g, '/');
+      if (!clean || clean.includes('..') || clean.startsWith('.')) return null;
+      return clean;
+    };
+
+    for (const item of rawEntries) {
+      const cleanPath = validateZipPath(item?.path);
+      if (!cleanPath || typeof item?.content !== 'string') continue;
+      const rawBuf = Buffer.from(item.content, 'utf8');
+      const crc = fastCrc32(rawBuf);
+      const deflated = zlib.deflateRawSync(rawBuf, { level: 6 });
+      const useDeflate = deflated.length < rawBuf.length;
+      zipEntries.push({
+        path: cleanPath,
+        data: useDeflate ? deflated : rawBuf,
+        crc,
+        method: useDeflate ? 8 : 0,
+        uncompressedSize: rawBuf.length,
+      });
+    }
+
+    let includedAssets = 0;
+    let skippedAssets = 0;
+    if (rawAssets.length > 0) {
+      const loaded = await Promise.all(
+        rawAssets.map(async (asset) => {
+          const cleanPath = validateZipPath(asset?.zipPath);
+          if (!cleanPath) return null;
+          const cached = await getCachedImageAsset(asset?.fileName);
+          if (!cached) return { cleanPath, cached: null };
+          return { cleanPath, cached };
+        })
+      );
+
+      for (const item of loaded) {
+        if (item && item.cached) {
+          zipEntries.push({
+            path: item.cleanPath,
+            data: item.cached.data,
+            crc: item.cached.crc,
+            method: 0,
+            uncompressedSize: item.cached.data.length,
+          });
+          includedAssets++;
+        } else {
+          skippedAssets++;
+        }
+      }
+    }
+
+    const zipBuffer = assembleFastZip(zipEntries);
+    const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
+
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Length', String(zipBuffer.length));
+    res.setHeader('X-Included-Assets', String(includedAssets));
+    res.setHeader('X-Skipped-Assets', String(skippedAssets));
+    res.setHeader('X-Build-Ms', String(elapsedMs));
+    res.send(zipBuffer);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'ZIP 打包失败';
+    res.status(500).json({ error: msg });
+  }
 });
 
 app.post('/api/turn', async (req, res) => {
@@ -553,6 +742,7 @@ async function startServer() {
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[Ashen Caravan] listening on http://localhost:${PORT}`);
+    void prewarmImageAssets();
   });
 }
 

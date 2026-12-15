@@ -1,4 +1,4 @@
-import { buildZipArchive, ZipInputEntry } from '../utils/zip';
+import { buildZipArchive, crc32Bytes, ZipInputEntry } from '../utils/zip';
 import {
   Companion,
   Contract,
@@ -7,6 +7,7 @@ import {
   OriginPreset,
 } from './types';
 import {
+  CARD_COVER_ART,
   createInitialCompanions,
   createInitialContracts,
   createInitialInventory,
@@ -14,9 +15,17 @@ import {
   FACTION_META,
   ORIGIN_PRESETS,
   PERK_CATALOG,
-  STAGE_BACKDROPS,
   WORLD_NODES,
 } from './world';
+import {
+  buildPluginClientScript,
+  buildPluginHostScript,
+  buildPluginPackageJson,
+  DSH_GAMEMODE_KEY,
+  DSH_PLUGIN_NAME,
+  DSH_PLUGIN_PREFIX,
+  getPluginAssetDescriptors,
+} from './dshPluginBuilder';
 
 export interface LorebookEntry {
   id: number;
@@ -54,11 +63,16 @@ export interface DshManifest {
     author: string;
   };
   requires: {
-    tavernApi: 2;
+    tavernApi: number;
   };
-  defaults: {
+  defaults?: {
     stage: boolean;
   };
+  plugins: Array<{
+    name: string;
+    path: string;
+    purpose: string;
+  }>;
 }
 
 export interface CardAssetEntry {
@@ -75,6 +89,8 @@ export interface CharacterCardBundle {
   spec_version: string;
   dsh_manifest: DshManifest;
   asset_manifest: CardAssetEntry[];
+  plugin_files: Array<{ path: string; content: string }>;
+  plugin_assets_count: number;
   meta: {
     sourceMode: 'preset' | 'current_save';
     mvuPayloadBytes: number;
@@ -114,6 +130,16 @@ export interface CharacterCardBundle {
           variables: Record<string, unknown>;
         };
         regex_scripts: DshRegexScript[];
+        dsh_tavern: {
+          schemaVersion: 1;
+          assetBindings: {
+            boundPackIds: string[];
+          };
+          stage: {
+            enabled: boolean;
+          };
+          gameMode: string;
+        };
       };
     };
   };
@@ -717,7 +743,7 @@ export function buildCharacterCardBundle(options: {
       uri: 'embeded://assets/icon/images/main.jpg',
       name: 'main',
       ext: 'jpg',
-      sourceUrl: STAGE_BACKDROPS.camp,
+      sourceUrl: CARD_COVER_ART,
       zipPath: 'assets/icon/images/main.jpg',
     },
     ...companionsForAssets.map((c) => ({
@@ -810,6 +836,16 @@ export function buildCharacterCardBundle(options: {
           variables: {},
         },
         regex_scripts: regexScripts,
+        dsh_tavern: {
+          schemaVersion: 1,
+          assetBindings: {
+            boundPackIds: [],
+          },
+          stage: {
+            enabled: false,
+          },
+          gameMode: DSH_GAMEMODE_KEY,
+        },
       },
     },
   };
@@ -818,17 +854,29 @@ export function buildCharacterCardBundle(options: {
     format: 'dshcard',
     formatVersion: 1,
     card: {
-      version: '1.0.0',
+      version: '1.2.0',
       title: cardName,
       author: 'Ashen Caravan Guild',
     },
     requires: {
       tavernApi: 2,
     },
-    defaults: {
-      stage: false,
-    },
+    plugins: [
+      {
+        name: DSH_PLUGIN_NAME,
+        path: DSH_PLUGIN_PREFIX,
+        purpose:
+          '灰轮行会全屏沉浸式 GameMode（1:1 复刻网页端三栏战术沙盘、开局出身选择、2.5D 车队绘卷、同伴排班详档、手绘大舆图、图鉴见闻录与 0-Token 引擎），并保留原生酒馆状态栏兜底面板',
+      },
+    ],
   };
+
+  const pluginFiles = [
+    { path: `${DSH_PLUGIN_PREFIX}package.json`, content: buildPluginPackageJson() },
+    { path: `${DSH_PLUGIN_PREFIX}index.mjs`, content: buildPluginHostScript(activeState, baseOrigin) },
+    { path: `${DSH_PLUGIN_PREFIX}client.js`, content: buildPluginClientScript() },
+  ];
+  const pluginAssets = getPluginAssetDescriptors();
 
   const mvuFloorBlock = `<initvar>${JSON.stringify(mvuInitialState)}</initvar>\n<mvu-status/>\n${statusHtml}`;
   const encoder = new TextEncoder();
@@ -838,6 +886,8 @@ export function buildCharacterCardBundle(options: {
     spec_version: card.spec_version,
     dsh_manifest,
     asset_manifest: assetManifest,
+    plugin_files: pluginFiles,
+    plugin_assets_count: pluginAssets.length,
     meta: {
       sourceMode: activeState ? 'current_save' : 'preset',
       mvuPayloadBytes: encoder.encode(mvuFloorBlock).length,
@@ -850,6 +900,40 @@ export function buildCharacterCardBundle(options: {
     mvu_initial_state: mvuInitialState,
     lorebook_preview: fullLoreEntries,
   };
+}
+
+const clientAssetCache = new Map<string, { bytes: Uint8Array; crc: number } | null>();
+
+function extractImageFileName(sourceUrl: string): string {
+  const clean = sourceUrl.split('?')[0].split('#')[0];
+  const parts = clean.split('/');
+  return parts[parts.length - 1] || '';
+}
+
+async function fetchClientCachedAsset(
+  url: string
+): Promise<{ bytes: Uint8Array; crc: number } | null> {
+  if (clientAssetCache.has(url)) {
+    return clientAssetCache.get(url) ?? null;
+  }
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      clientAssetCache.set(url, null);
+      return null;
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length === 0) {
+      clientAssetCache.set(url, null);
+      return null;
+    }
+    const entry = { bytes, crc: crc32Bytes(bytes) };
+    clientAssetCache.set(url, entry);
+    return entry;
+  } catch {
+    clientAssetCache.set(url, null);
+    return null;
+  }
 }
 
 export async function buildDshcardZipArchive(
@@ -866,28 +950,48 @@ export async function buildDshcardZipArchive(
   let includedAssets = 0;
   let skippedAssets = 0;
 
+  for (const pf of bundle.plugin_files) {
+    entries.push({ path: pf.path, content: pf.content });
+  }
+
   if (includeImages) {
-    const loaded = await Promise.all(
-      bundle.asset_manifest.map(async (asset) => {
-        try {
-          const res = await fetch(asset.sourceUrl);
-          if (!res.ok) return null;
-          const buf = new Uint8Array(await res.arrayBuffer());
-          return { asset, buf };
-        } catch {
-          return null;
-        }
-      })
+    const pluginAssets = getPluginAssetDescriptors();
+    const uniqueUrls = Array.from(
+      new Set([
+        ...bundle.asset_manifest.map((a) => a.sourceUrl),
+        ...pluginAssets.map((p) => p.sourceUrl),
+      ])
     );
 
-    for (const item of loaded) {
-      if (item && item.buf.length > 0) {
-        entries.push({ path: item.asset.zipPath, content: item.buf });
+    await Promise.all(uniqueUrls.map((url) => fetchClientCachedAsset(url)));
+
+    for (const asset of bundle.asset_manifest) {
+      const cached = clientAssetCache.get(asset.sourceUrl);
+      if (cached && cached.bytes.length > 0) {
+        entries.push({
+          path: asset.zipPath,
+          content: cached.bytes,
+          precomputedCrc: cached.crc,
+        });
         validAssets.push({
-          type: item.asset.type,
-          uri: item.asset.uri,
-          name: item.asset.name,
-          ext: item.asset.ext,
+          type: asset.type,
+          uri: asset.uri,
+          name: asset.name,
+          ext: asset.ext,
+        });
+        includedAssets++;
+      } else {
+        skippedAssets++;
+      }
+    }
+
+    for (const pa of pluginAssets) {
+      const cached = clientAssetCache.get(pa.sourceUrl);
+      if (cached && cached.bytes.length > 0) {
+        entries.push({
+          path: pa.zipPath,
+          content: cached.bytes,
+          precomputedCrc: cached.crc,
         });
         includedAssets++;
       } else {
@@ -913,5 +1017,96 @@ export async function buildDshcardZipArchive(
     bytes: buildZipArchive(entries),
     includedAssets,
     skippedAssets,
+  };
+}
+
+export async function buildDshcardZipFast(
+  bundle: CharacterCardBundle,
+  options?: { includeImages?: boolean }
+): Promise<{
+  blob: Blob;
+  byteLength: number;
+  includedAssets: number;
+  skippedAssets: number;
+  buildMs: number;
+  usedServer: boolean;
+}> {
+  const t0 = performance.now();
+  const includeImages = options?.includeImages !== false;
+  const pluginAssets = includeImages ? getPluginAssetDescriptors() : [];
+
+  const finalCard = {
+    ...bundle.card,
+    data: {
+      ...bundle.card.data,
+      assets: includeImages
+        ? bundle.asset_manifest.map(({ type, uri, name, ext }) => ({
+            type,
+            uri,
+            name,
+            ext,
+          }))
+        : [],
+    },
+  };
+
+  const textEntries = [
+    { path: 'card.json', content: JSON.stringify(finalCard, null, 2) },
+    { path: 'dsh.json', content: JSON.stringify(bundle.dsh_manifest, null, 2) },
+    ...bundle.plugin_files.map((pf) => ({ path: pf.path, content: pf.content })),
+  ];
+
+  const assetsToPack = includeImages
+    ? [
+        ...bundle.asset_manifest.map((a) => ({
+          zipPath: a.zipPath,
+          fileName: extractImageFileName(a.sourceUrl),
+        })),
+        ...pluginAssets.map((p) => ({
+          zipPath: p.zipPath,
+          fileName: extractImageFileName(p.sourceUrl),
+        })),
+      ].filter((a) => Boolean(a.fileName))
+    : [];
+
+  try {
+    const res = await fetch('/api/export-dshcard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        entries: textEntries,
+        assets: assetsToPack,
+      }),
+    });
+
+    if (res.ok) {
+      const blob = await res.blob();
+      const includedAssets = Number(res.headers.get('X-Included-Assets') || assetsToPack.length);
+      const skippedAssets = Number(res.headers.get('X-Skipped-Assets') || 0);
+      const serverMs = Number(res.headers.get('X-Build-Ms') || 0);
+      const buildMs = serverMs > 0 ? serverMs : Math.max(1, Math.round(performance.now() - t0));
+      return {
+        blob,
+        byteLength: blob.size,
+        includedAssets,
+        skippedAssets,
+        buildMs,
+        usedServer: true,
+      };
+    }
+  } catch {
+    // Fallback to client-side cached ZIP builder
+  }
+
+  const fallback = await buildDshcardZipArchive(bundle, options);
+  const blob = new Blob([fallback.bytes.slice().buffer], { type: 'application/zip' });
+  const buildMs = Math.max(1, Math.round(performance.now() - t0));
+  return {
+    blob,
+    byteLength: fallback.bytes.byteLength,
+    includedAssets: fallback.includedAssets,
+    skippedAssets: fallback.skippedAssets,
+    buildMs,
+    usedServer: false,
   };
 }

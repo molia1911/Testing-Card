@@ -183,7 +183,7 @@ function InteractiveParchmentMap({
   const selectedAnchor = PAINTED_NODE_ANCHORS[selected.id] || selected.pos;
 
   return (
-    <div className="relative w-full aspect-[4/3] bg-[#161318] overflow-hidden select-none">
+    <div className="relative w-full aspect-[4/3] bg-[#1d1822] overflow-hidden select-none">
       {!imgFailed ? (
         <img
           src={ATLAS_MAP_IMAGE}
@@ -191,21 +191,21 @@ function InteractiveParchmentMap({
           referrerPolicy="no-referrer"
           decoding="async"
           onError={() => setImgFailed(true)}
-          className="absolute inset-0 w-full h-full object-cover object-center"
+          className="absolute inset-0 w-full h-full object-cover object-center brightness-[1.1] contrast-[1.06] saturate-[1.05]"
         />
       ) : (
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle at 50% 45%, #241e19 0%, #151116 70%, #0d0b0e 100%)',
+              'radial-gradient(circle at 50% 45%, #2a231e 0%, #1a1620 70%, #121016 100%)',
           }}
         />
       )}
 
       {/* Subtle warm sepia edge vignette so painted terrain shines */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0d0c0e]/25 via-transparent to-[#0d0c0e]/50" />
-      <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_40px_rgba(9,7,10,0.72)]" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#100e14]/12 via-transparent to-[#100e14]/32" />
+      <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_24px_rgba(9,7,10,0.42)]" />
 
       {/* Animated gilded ink path ONLY between current and selected destination */}
       {selected.id !== current.id && (
@@ -345,16 +345,16 @@ export function AtlasMap({
     selected.id === current.id ? 0 : hasForcedMarch ? 1 : Math.max(1, Math.ceil(hours / 3));
 
   return (
-    <div className="rounded-lg border border-[#3a312c] bg-[#100e13] overflow-hidden">
-      <div className="px-3 py-2 border-b border-[#252028] flex items-center justify-between gap-2 text-[11px] text-[#a59b8b]">
+    <div className="rounded-lg border border-[#4c403c] bg-[#1a1622] overflow-hidden">
+      <div className="px-3 py-2 border-b border-[#342c3b] bg-[#201b29] flex items-center justify-between gap-2 text-[11px] text-[#cfc5b0]">
         <span className="truncate">碎疆走廊手绘舆图</span>
         <div className="flex items-center gap-2.5 shrink-0">
-          <span className="font-data text-[#c89b54] whitespace-nowrap">{current.name}</span>
+          <span className="font-data text-[#e0b86b] whitespace-nowrap">{current.name}</span>
           {onExpand && (
             <button
               type="button"
               onClick={onExpand}
-              className="flex items-center gap-1 text-[#e6c27a] hover:text-[#f4ecda] cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1 text-[#f0cb7f] hover:text-[#faf3e2] cursor-pointer whitespace-nowrap"
             >
               <Maximize2 className="w-3 h-3" />
               <span>展开舆图</span>
@@ -372,10 +372,10 @@ export function AtlasMap({
       />
 
       {/* Quick selected node action strip */}
-      <div className="px-3 py-2.5 border-t border-[#252028] bg-[#141117] flex items-center justify-between gap-2 text-xs">
+      <div className="px-3 py-2.5 border-t border-[#342c3b] bg-[#201b29] flex items-center justify-between gap-2 text-xs">
         <div className="min-w-0">
-          <div className="font-semibold text-[#f0e7d5] truncate">{selected.name}</div>
-          <div className="text-[11px] text-[#9b9181] truncate font-data">
+          <div className="font-semibold text-[#f8f1e0] truncate">{selected.name}</div>
+          <div className="text-[11px] text-[#b5aa98] truncate font-data">
             {selected.id === current.id
               ? '车队当前驻扎于此'
               : `行军约 ${hours} 小时 · 需燃料 ×${fuelCost}`}
@@ -386,7 +386,7 @@ export function AtlasMap({
             type="button"
             disabled={!canTravel || fuelAvailable < fuelCost}
             onClick={() => onTravelNode(selected.id)}
-            className="py-1.5 px-3 rounded border border-[#c89b54]/60 bg-[#c89b54]/15 hover:bg-[#c89b54]/25 disabled:opacity-40 text-xs text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
+            className="py-1.5 px-3 rounded border border-[#e0b86b]/70 bg-[#c89b54]/22 hover:bg-[#c89b54]/35 disabled:opacity-40 text-xs text-[#faf3e2] cursor-pointer whitespace-nowrap shrink-0"
           >
             拔营前往
           </button>
@@ -452,18 +452,18 @@ export function WarTableMapModal({
       aria-modal="true"
       aria-label="碎疆走廊战略大舆图"
     >
-      <div className="relative max-w-5xl w-full max-h-[92vh] rounded-lg bg-[#131015] border border-[#4a3c2d] shadow-2xl overflow-hidden flex flex-col animate-modal-pop">
+      <div className="relative max-w-5xl w-full max-h-[92vh] rounded-lg bg-[#1a1622] border border-[#68533b] shadow-2xl overflow-hidden flex flex-col animate-modal-pop">
         <BrassCornerFiligree />
 
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-[#2b242c] bg-[#0f0d11] flex items-center justify-between gap-4 shrink-0">
+        <div className="px-5 py-3.5 border-b border-[#382f3f] bg-[#15121c] flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Compass className="w-5 h-5 text-[#c89b54] shrink-0" />
+            <Compass className="w-5 h-5 text-[#e0b86b] shrink-0" />
             <div className="min-w-0">
-              <div className="font-display text-base md:text-lg font-bold text-[#f4ecda] truncate">
+              <div className="font-display text-base md:text-lg font-bold text-[#faf3e2] truncate">
                 碎疆走廊战略沙盘舆图
               </div>
-              <div className="text-[11px] font-data text-[#9e9484] truncate">
+              <div className="text-[11px] font-data text-[#b8ae9c] truncate">
                 当前驻扎：{current.name} · 车队燃料余量 ×{fuelAvailable}
                 {hasForcedMarch ? ' · 已掌握夜行急行军（省燃料）' : ''}
               </div>
@@ -473,7 +473,7 @@ export function WarTableMapModal({
           <button
             type="button"
             onClick={onClose}
-            className="py-1.5 px-3 rounded border border-[#3c323a] bg-[#1a161c] hover:border-[#c89b54] text-xs text-[#e6dec8] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            className="py-1.5 px-3 rounded border border-[#4a3f4f] bg-[#231d2c] hover:border-[#e0b86b] text-xs text-[#f0e7d5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
             <X className="w-3.5 h-3.5" />
             <span>收起舆图</span>
@@ -483,8 +483,8 @@ export function WarTableMapModal({
         {/* Body */}
         <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
           {/* Map Canvas */}
-          <div className="lg:col-span-7 p-4 md:p-5 bg-[#0e0c10] flex flex-col justify-between gap-3 border-b lg:border-b-0 lg:border-r border-[#29232a]">
-            <div className="rounded-md overflow-hidden border border-[#4a3c2b] shadow-inner">
+          <div className="lg:col-span-7 p-4 md:p-5 bg-[#15121c] flex flex-col justify-between gap-3 border-b lg:border-b-0 lg:border-r border-[#362e3e]">
+            <div className="rounded-md overflow-hidden border border-[#614d36] shadow-inner">
               <InteractiveParchmentMap
                 currentNodeId={currentNodeId}
                 selectedNodeId={selected.id}
@@ -499,7 +499,7 @@ export function WarTableMapModal({
             </div>
 
             {/* Cartographic Legend with engraved diamond & icon badges (no flat circles) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#a59b8b] px-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#bfb4a2] px-1">
               <div className="flex flex-wrap items-center gap-4">
                 <span className="flex items-center gap-1.5">
                   <Flag className="w-3 h-3 text-[#f7d88c]" />
@@ -522,14 +522,14 @@ export function WarTableMapModal({
                   <span>终局首领</span>
                 </span>
               </div>
-              <span className="font-data text-[#8e8475]">点选据点铭牌规划路线</span>
+              <span className="font-data text-[#a89d8b]">点选据点铭牌规划路线</span>
             </div>
           </div>
 
           {/* Right Inspector Pane */}
-          <div className="lg:col-span-5 p-4 md:p-5 space-y-4 bg-[#141117]">
+          <div className="lg:col-span-5 p-4 md:p-5 space-y-4 bg-[#1c1824]">
             {/* Node Painted Illustration */}
-            <div className="relative aspect-[16/9] rounded-md overflow-hidden border border-[#3a312c] bg-[#0e0c10]">
+            <div className="relative aspect-[16/9] rounded-md overflow-hidden border border-[#52453b] bg-[#14111a]">
               {!imgFailed ? (
                 <img
                   src={selected.backdrop}
@@ -537,28 +537,28 @@ export function WarTableMapModal({
                   referrerPolicy="no-referrer"
                   decoding="async"
                   onError={() => setImgFailed(true)}
-                  className="w-full h-full object-cover object-center"
+                  className="w-full h-full object-cover object-center brightness-[1.12] contrast-[1.05]"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-xs text-[#7c7365]">
+                <div className="w-full h-full flex items-center justify-center text-xs text-[#9c9282]">
                   {selected.name}
                 </div>
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#141117] via-transparent to-black/25" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#1c1824] via-transparent to-black/15" />
               <div className="absolute bottom-2.5 left-3 right-3 flex items-end justify-between gap-2">
                 <div>
-                  <div className="font-display text-lg font-bold text-[#f4ecda] leading-tight">
+                  <div className="font-display text-lg font-bold text-[#faf3e2] leading-tight">
                     {selected.name}
                   </div>
-                  <div className="text-[11px] text-[#d6cbb6]">{selected.subtitle}</div>
+                  <div className="text-[11px] text-[#e3d9c3]">{selected.subtitle}</div>
                 </div>
                 <span
                   className={`text-[11px] font-data whitespace-nowrap ${
                     selected.danger >= 3
-                      ? 'text-[#e07670]'
+                      ? 'text-[#eb837d]'
                       : selected.danger === 2
-                      ? 'text-[#e6c27a]'
-                      : 'text-[#7db388]'
+                      ? 'text-[#f0cb7f]'
+                      : 'text-[#89c996]'
                   }`}
                 >
                   {selected.danger === 1 ? '低危' : selected.danger === 2 ? '中危' : '高危巢穴'}

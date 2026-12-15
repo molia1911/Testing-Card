@@ -10,7 +10,7 @@ import {
   WorldNode,
 } from './types';
 
-export const CARD_COVER_ART = '/src/assets/images/ashen_caravan_card_cover_1797324537245.jpg';
+export const CARD_COVER_ART = '/src/assets/images/ashen_caravan_cover_1797326621229.jpg';
 
 export const STAGE_BACKDROPS = {
   camp: '/src/assets/images/caravan_camp_stage_1797273412235.jpg',

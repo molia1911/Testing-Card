@@ -75,17 +75,17 @@ export function LeftPartyRail({
   return (
     <aside
       aria-label="左侧竖向队伍纵列"
-      className="hidden lg:flex w-[256px] xl:w-[276px] shrink-0 h-full flex-col border-r border-[#3b333e] bg-[#16131a]"
+      className="hidden lg:flex w-[256px] xl:w-[276px] shrink-0 h-full flex-col border-r border-[#43394a] bg-[#1a1622]"
     >
       {/* Column Header */}
-      <div className="px-3.5 py-2.5 border-b border-[#322b35] bg-[#1b1721] flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3.5 py-2.5 border-b border-[#3a3142] bg-[#201b29] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Users className="w-4 h-4 text-[#e0b86b] shrink-0" />
-          <span className="font-display text-xs font-bold text-[#f7f0df] tracking-wide truncate">
+          <Users className="w-4 h-4 text-[#e6be72] shrink-0" />
+          <span className="font-display text-xs font-bold text-[#faf3e2] tracking-wide truncate">
             行会队伍纵列
           </span>
         </div>
-        <span className="font-data text-[11px] text-[#d6b26f] whitespace-nowrap">
+        <span className="font-data text-[11px] text-[#e0b86b] whitespace-nowrap">
           在场 {presentIds.size} · 存活 {alive.length}/4
         </span>
       </div>
@@ -106,10 +106,10 @@ export function LeftPartyRail({
               key={c.id}
               className={`rounded-lg border transition-colors ${
                 deadOrGone
-                  ? 'bg-[#171419] border-[#3a262a] opacity-65'
+                  ? 'bg-[#1b1620] border-[#452c32] opacity-65'
                   : isPresent
-                  ? 'bg-[#211d27] border-[#52454e] hover:border-[#d8aa60]'
-                  : 'bg-[#1b1820] border-[#38313d] hover:border-[#9e8253]'
+                  ? 'bg-[#241f2d] border-[#5d4f58] hover:border-[#e0b86b]'
+                  : 'bg-[#1e1a26] border-[#423a4a] hover:border-[#a88a58]'
               }`}
             >
               <button

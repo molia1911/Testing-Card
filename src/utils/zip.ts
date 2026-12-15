@@ -1,6 +1,7 @@
 export interface ZipInputEntry {
   path: string;
   content: string | Uint8Array;
+  precomputedCrc?: number;
 }
 
 const CRC_TABLE = (() => {
@@ -15,7 +16,7 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-function crc32(bytes: Uint8Array): number {
+export function crc32Bytes(bytes: Uint8Array): number {
   let value = 0xffffffff;
   for (let i = 0; i < bytes.length; i++) {
     value = CRC_TABLE[(value ^ bytes[i]) & 0xff] ^ (value >>> 8);
@@ -38,7 +39,8 @@ export function buildZipArchive(entries: ZipInputEntry[]): Uint8Array {
     const nameBytes = encoder.encode(cleanPath);
     const dataBytes =
       typeof entry.content === 'string' ? encoder.encode(entry.content) : entry.content;
-    const sum = crc32(dataBytes);
+    const sum =
+      typeof entry.precomputedCrc === 'number' ? entry.precomputedCrc >>> 0 : crc32Bytes(dataBytes);
 
     // Local file header (30 bytes)
     const localHeader = new Uint8Array(30);

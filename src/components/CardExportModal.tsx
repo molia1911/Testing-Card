@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { GameState } from '../engine/types';
 import {
   buildCharacterCardBundle,
-  buildDshcardZipArchive,
+  buildDshcardZipFast,
   LorebookEntry,
   MVU_MAX_FLOOR_BYTES,
 } from '../engine/cardExport';
+import { CARD_COVER_ART } from '../engine/world';
 import { StatGaugeBar } from './GameVisuals';
 import { BrassCornerFiligree, EngravedDivider } from './OrnamentFrames';
 import {
@@ -38,14 +39,14 @@ const CATEGORY_LABELS: Array<{ id: LoreCategoryFilter; label: string }> = [
   { id: 'bestiary', label: '怪物图鉴' },
 ];
 
-function triggerDownload(filename: string, content: BlobPart, mime = 'application/json;charset=utf-8') {
-  const blob = new Blob([content], { type: mime });
+function triggerDownload(filename: string, content: BlobPart | Blob, mime = 'application/json;charset=utf-8') {
+  const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function CardExportModal({
@@ -86,16 +87,19 @@ export function CardExportModal({
     return () => window.clearTimeout(t);
   }, [downloadNotice]);
 
+  const deferredName = useDeferredValue(customName);
+  const deferredPrompt = useDeferredValue(customPrompt);
+
   const bundleV3 = useMemo(
     () =>
       buildCharacterCardBundle({
         spec: 'chara_card_v3',
         state,
         useCurrentSave,
-        customName,
-        customPrompt: customPrompt.trim() || undefined,
+        customName: deferredName,
+        customPrompt: deferredPrompt.trim() || undefined,
       }),
-    [state, useCurrentSave, customName, customPrompt]
+    [state, useCurrentSave, deferredName, deferredPrompt]
   );
 
   const entries = bundleV3.lorebook_preview;
@@ -136,15 +140,29 @@ export function CardExportModal({
     setIsPackingZip(true);
     try {
       const slug = state && useCurrentSave ? `ashen-caravan-day${state.day}` : 'ashen-caravan';
-      const { bytes, includedAssets, skippedAssets } = await buildDshcardZipArchive(bundleV3, {
-        includeImages,
-      });
-      triggerDownload(`${slug}.dshcard`, bytes.slice().buffer, 'application/zip');
-      const zipKb = (bytes.byteLength / 1024).toFixed(1);
+      const exportBundle =
+        deferredName === customName && deferredPrompt === customPrompt
+          ? bundleV3
+          : buildCharacterCardBundle({
+              spec: 'chara_card_v3',
+              state,
+              useCurrentSave,
+              customName,
+              customPrompt: customPrompt.trim() || undefined,
+            });
+      const { blob, byteLength, includedAssets, skippedAssets, buildMs, usedServer } =
+        await buildDshcardZipFast(exportBundle, {
+          includeImages,
+        });
+      triggerDownload(`${slug}.dshcard`, blob, 'application/zip');
+      const zipKb = (byteLength / 1024).toFixed(1);
       const assetNote = includeImages
-        ? `含 ${includedAssets} 张内嵌立绘与封面${skippedAssets > 0 ? `（跳过 ${skippedAssets} 张）` : ''}`
-        : '纯文本轻量化封装';
-      setDownloadNotice(`已打包导出 ${slug}.dshcard（ZIP · ${zipKb} KB · ${assetNote}）`);
+        ? `含全屏插件与 ${includedAssets} 份原画资源${skippedAssets > 0 ? `（跳过 ${skippedAssets} 张）` : ''}`
+        : '含全屏插件（无贴图）';
+      const speedMode = usedServer ? '服务端极速封装' : '本地缓存封装';
+      setDownloadNotice(
+        `已导出 ${slug}.dshcard（ZIP · ${zipKb} KB · 耗时 ${buildMs} ms · ${speedMode} · ${assetNote}）`
+      );
     } finally {
       setIsPackingZip(false);
     }
@@ -215,18 +233,18 @@ export function CardExportModal({
               <div className="font-display text-base md:text-lg font-bold text-[#f4ecda] truncate">
                 角色卡工坊 · 世界书与 .dshcard 导出
               </div>
-              <div className="text-[11px] font-data text-[#9e9484] truncate">
-                DSH Tavern 官方 ZIP 规范 · {entries.length} 条世界书 ·{' '}
-                {bundleV3.asset_manifest.length} 张画作资源 · MVU 单楼载荷 {mvuKb} KB / {mvuCapKb} KB
+              <div className="text-[11px] font-data text-[#b5aa98] truncate">
+                DSH Tavern 卡内互动插件 · {entries.length} 条世界书 ·{' '}
+                {bundleV3.asset_manifest.length + bundleV3.plugin_assets_count} 份原画资源 · MVU 单楼 {mvuKb} KB / {mvuCapKb} KB
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1 p-1 rounded-md bg-[#161419] border border-[#2d2730]">
+            <div className="flex items-center gap-1 p-1 rounded-md bg-[#1a1722] border border-[#3a3240]">
               {(
                 [
-                  { id: 'card', label: '人物卡总览', icon: Sparkles },
+                  { id: 'card', label: '封面与插件', icon: Sparkles },
                   { id: 'lorebook', label: `世界书 (${entries.length})`, icon: BookOpen },
                   { id: 'mvu', label: 'MVU 与状态栏', icon: Code2 },
                 ] as Array<{ id: ExportTab; label: string; icon: typeof Sparkles }>
@@ -240,8 +258,8 @@ export function CardExportModal({
                     onClick={() => setTab(t.id)}
                     className={`py-1 px-2.5 rounded text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                       active
-                        ? 'bg-[#c89b54]/20 text-[#f4ecda] border border-[#c89b54]/50'
-                        : 'text-[#968c7d] hover:text-[#e6dec8] border border-transparent'
+                        ? 'bg-[#c89b54]/25 text-[#faf2df] border border-[#c89b54]/60'
+                        : 'text-[#b5aa98] hover:text-[#f4ecda] border border-transparent'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -255,7 +273,7 @@ export function CardExportModal({
               type="button"
               onClick={onClose}
               aria-label="关闭导出工坊"
-              className="py-1.5 px-3 rounded border border-[#3c323a] bg-[#1a161c] hover:border-[#c89b54] text-xs text-[#e6dec8] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="py-1.5 px-3 rounded border border-[#4a3f4a] bg-[#211c26] hover:border-[#c89b54] text-xs text-[#f0e7d5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <X className="w-3.5 h-3.5" />
               <span>关闭</span>
@@ -266,30 +284,30 @@ export function CardExportModal({
         {/* Scrollable Content */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 bg-parchment-grain space-y-4">
           {/* Official DSH Tavern Spec Banner */}
-          <div className="p-3 rounded-md bg-[#171419] border border-[#4a3e2e] flex items-start gap-2.5 text-xs text-[#d6cbb6]">
-            <Info className="w-4 h-4 text-[#c89b54] shrink-0 mt-0.5" />
+          <div className="p-3 rounded-md bg-[#1d1924] border border-[#614e36] flex items-start gap-2.5 text-xs text-[#dfd5c0]">
+            <Info className="w-4 h-4 text-[#e0b86b] shrink-0 mt-0.5" />
             <div className="leading-relaxed">
-              已按官方 <code className="font-data text-[#e6c27a]">flizzywine/dsh-tavern</code> 规范封装二进制 <code className="font-data text-[#e6c27a]">.dshcard</code> ZIP 档案：内含 <code className="font-data text-[#e6c27a]">dsh.json</code>（<code className="font-data text-[#e6c27a]">formatVersion: 1</code>）、CCv3 <code className="font-data text-[#e6c27a]">card.json</code>、<code className="font-data text-[#e6c27a]">embeded://</code> 封面与 6 位同伴肖像、<code className="font-data text-[#e6c27a]">[initvar]/[mvu_update]</code> 规则、双正则脚本及「资料索引 + 类别·名称」词条。导入宿主后建议实测首楼对话与状态栏渲染。
+              已按官方 <code className="font-data text-[#f0cb7f]">flizzywine/dsh-tavern</code> 与全屏 <code className="font-data text-[#f0cb7f]">gameMode</code> 规范极速封装 <code className="font-data text-[#f0cb7f]">.dshcard</code>：已绑定 <code className="font-data text-[#f0cb7f]">{bundleV3.card.data.extensions.dsh_tavern.gameMode}</code>，导入宿主后直接展开 1:1 网页端三栏暗黑战术沙盘（含出身选择、左栏群像、中栏编年史、右栏 2.5D 车队/行囊/舆图与 4 个全屏浮层，并保留「酒馆状态」兜底面板），打包共 <b className="text-[#faf2df]">{bundleV3.asset_manifest.length + bundleV3.plugin_assets_count}</b> 份原画资源。
             </div>
           </div>
 
           {/* Export Source, Assets & Quick Metrics */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="p-3 rounded-md bg-[#161318] border border-[#2c2530] space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-[#d7ccb8]">
+            <div className="p-3 rounded-md bg-[#1b1721] border border-[#3a3240] space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[#e6dcc6]">
                 <span>导出数据来源</span>
                 <button
                   type="button"
                   onClick={() => setIncludeImages((v) => !v)}
                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] cursor-pointer transition-colors ${
                     includeImages
-                      ? 'bg-[#c89b54]/15 border-[#c89b54]/60 text-[#e6c27a]'
-                      : 'bg-[#100e13] border-[#2c2530] text-[#8e8475]'
+                      ? 'bg-[#c89b54]/20 border-[#c89b54]/70 text-[#f0cb7f]'
+                      : 'bg-[#141118] border-[#38303e] text-[#a59b8b]'
                   }`}
-                  title="切换是否在 .dshcard ZIP 中内嵌封面与同伴立绘"
+                  title="切换是否在 .dshcard ZIP 中内嵌封面、同伴立绘与插件全套画作"
                 >
                   <ImageIcon className="w-3 h-3" />
-                  <span>{includeImages ? '含 7 张画作' : '仅文本'}</span>
+                  <span>{includeImages ? `含 ${bundleV3.asset_manifest.length + bundleV3.plugin_assets_count} 份画作` : '仅插件与文本'}</span>
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
@@ -346,16 +364,73 @@ export function CardExportModal({
 
           {tab === 'card' && (
             <div className="space-y-4">
+              {/* New Painted Ensemble Card Cover Showcase + Bundled Plugin Manifest */}
+              <div className="p-4 rounded-lg bg-[#1b1721] border border-[#59472e] grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                <div className="md:col-span-4">
+                  <div className="relative rounded-lg overflow-hidden border border-[#8c6b3b] shadow-xl aspect-[3/4] bg-[#141118]">
+                    <img
+                      src={CARD_COVER_ART}
+                      alt="灰轮行会群像卡面"
+                      className="w-full h-full object-cover object-center brightness-[1.06]"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-[#120f16] via-[#120f16]/75 to-transparent">
+                      <div className="text-[11px] font-semibold text-[#f7eed9]">
+                        embeded://assets/icon/images/main.jpg
+                      </div>
+                      <div className="text-[10px] text-[#e0b86b]">
+                        篝火守夜群像封面（奥德里克 · 维斯佩拉 · 凯尔 · 米拉）
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="md:col-span-8 space-y-3">
+                  <div>
+                    <div className="font-display text-base font-bold text-[#faf2df]">
+                      1:1 全屏沉浸式 GameMode 插件 · {bundleV3.dsh_manifest.plugins[0]?.name}
+                    </div>
+                    <p className="mt-1 text-xs text-[#d6cbb6] leading-relaxed">
+                      导入 DSH Tavern 后默认以全屏沉浸式网页视图启动（亦可随时一键切回宿主聊天栏与状态面板）：
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div className="p-2.5 rounded bg-[#231e2a] border border-[#3d3444]">
+                      <div className="font-semibold text-[#f0cb7f]">2.5D 大篷车与全屏特写</div>
+                      <div className="mt-0.5 text-[11px] text-[#cfc5b0]">
+                        内嵌全列编队、铁匠炉、医疗篷、主帅厢四套绘制底板，支持 0-Token 设施升级与遗物镶嵌。
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded bg-[#231e2a] border border-[#3d3444]">
+                      <div className="font-semibold text-[#f0cb7f]">同伴立绘、排班与详档</div>
+                      <div className="mt-0.5 text-[11px] text-[#cfc5b0]">
+                        6 位同伴肖像、排班在场隔离、每日夜谈点验与三阶秘密解锁，一键 @呼叫进对话栏。
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded bg-[#231e2a] border border-[#3d3444]">
+                      <div className="font-semibold text-[#f0cb7f]">手绘羊皮大舆图与商市</div>
+                      <div className="mt-0.5 text-[11px] text-[#cfc5b0]">
+                        碎疆走廊全图与 6 处据点绘景，支持 0-Token 拔营迁徙、委托悬赏与集镇黑市买卖。
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded bg-[#231e2a] border border-[#3d3444]">
+                      <div className="font-semibold text-[#f0cb7f]">探索遭遇、图鉴与快捷输入</div>
+                      <div className="mt-0.5 text-[11px] text-[#cfc5b0]">
+                        2d6 探索、火油/石灰/圣击战斗、异怪弱点图鉴及对话输入框上方快捷行动栏。
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="p-4 rounded-lg bg-[#161318] border border-[#2e2732] space-y-2.5">
+                <div className="p-4 rounded-lg bg-[#1b1721] border border-[#38303e] space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#e6c27a]">系统指令 · System Prompt</span>
+                    <span className="font-semibold text-[#f0cb7f]">系统指令 · System Prompt</span>
                     <button
                       type="button"
                       onClick={() => handleCopyText('sys', bundleV3.card.data.system_prompt)}
-                      className="text-[11px] text-[#b8ae9c] hover:text-[#f4ecda] flex items-center gap-1 cursor-pointer"
+                      className="text-[11px] text-[#c7bba7] hover:text-[#faf2df] flex items-center gap-1 cursor-pointer"
                     >
-                      {copiedId === 'sys' ? <Check className="w-3 h-3 text-[#7db388]" /> : <Copy className="w-3 h-3" />}
+                      {copiedId === 'sys' ? <Check className="w-3 h-3 text-[#89c996]" /> : <Copy className="w-3 h-3" />}
                       <span>{copiedId === 'sys' ? '已复制' : '复制'}</span>
                     </button>
                   </div>
@@ -363,26 +438,26 @@ export function CardExportModal({
                     rows={8}
                     value={customPrompt || bundleV3.card.data.system_prompt}
                     onChange={(e) => setCustomPrompt(e.target.value)}
-                    className="w-full p-2.5 rounded bg-[#0e0c10] border border-[#302933] text-xs text-[#dfd5bf] leading-relaxed focus:outline-none focus:border-[#c89b54]"
+                    className="w-full p-2.5 rounded bg-[#131018] border border-[#3c3442] text-xs text-[#ebe1cd] leading-relaxed focus:outline-none focus:border-[#c89b54]"
                   />
                 </div>
 
-                <div className="p-4 rounded-lg bg-[#161318] border border-[#2e2732] space-y-2.5">
+                <div className="p-4 rounded-lg bg-[#1b1721] border border-[#38303e] space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#e6c27a]">开场白 · First Message</span>
+                    <span className="font-semibold text-[#f0cb7f]">开场白 · First Message</span>
                     <button
                       type="button"
                       onClick={() => handleCopyText('first', bundleV3.card.data.first_mes)}
-                      className="text-[11px] text-[#b8ae9c] hover:text-[#f4ecda] flex items-center gap-1 cursor-pointer"
+                      className="text-[11px] text-[#c7bba7] hover:text-[#faf2df] flex items-center gap-1 cursor-pointer"
                     >
-                      {copiedId === 'first' ? <Check className="w-3 h-3 text-[#7db388]" /> : <Copy className="w-3 h-3" />}
+                      {copiedId === 'first' ? <Check className="w-3 h-3 text-[#89c996]" /> : <Copy className="w-3 h-3" />}
                       <span>{copiedId === 'first' ? '已复制' : '复制'}</span>
                     </button>
                   </div>
-                  <div className="p-3 rounded bg-[#0e0c10] border border-[#302933] text-xs text-[#dfd5bf] leading-relaxed whitespace-pre-wrap max-h-48 overflow-y-auto">
+                  <div className="p-3 rounded bg-[#131018] border border-[#3c3442] text-xs text-[#ebe1cd] leading-relaxed whitespace-pre-wrap max-h-48 overflow-y-auto">
                     {bundleV3.card.data.first_mes}
                   </div>
-                  <div className="text-[11px] text-[#8e8475]">
+                  <div className="text-[11px] text-[#b5aa98]">
                     另附 {bundleV3.card.data.alternate_greetings.length} 条不同出身开场白（均以 &lt;mvu-status/&gt; 结尾）。
                   </div>
                 </div>
@@ -589,11 +664,11 @@ export function CardExportModal({
         </div>
 
         {/* Footer Download Bar */}
-        <div className="px-5 py-3.5 border-t border-[#2b242c] bg-[#0f0d11] flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="text-xs font-data text-[#7db388] min-h-[18px]">
+        <div className="px-5 py-3.5 border-t border-[#38303e] bg-[#141118] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="text-xs font-data text-[#89c996] min-h-[18px]">
             {downloadNotice ||
-              `已对齐 DSH Tavern ZIP 规范（dsh.json + card.json + ${
-                includeImages ? `${bundleV3.asset_manifest.length} 张内嵌画作` : '纯文本'
+              `DSH Tavern 插件化卡包就绪（dsh.json + card.json + 卡内插件 + ${
+                includeImages ? `${bundleV3.asset_manifest.length + bundleV3.plugin_assets_count} 份原画` : '纯代码'
               }）`}
           </div>
           <div className="flex flex-wrap items-center gap-2">

@@ -467,13 +467,13 @@ export default function App() {
       : state.hour >= 8 && state.hour < 17
       ? 'bg-[#171920]/6'
       : state.hour >= 17 && state.hour < 20
-      ? 'bg-[#3d1c16]/16'
-      : 'bg-[#0a0c16]/22';
+      ? 'bg-[#3d1c16]/12'
+      : 'bg-[#101424]/10';
 
   return (
-    <div className="h-screen w-full bg-[#131117] text-[#efe7d6] flex flex-col overflow-hidden">
+    <div className="h-screen w-full bg-[#16131d] text-[#f4ecda] flex flex-col overflow-hidden">
       {/* Top Bar Contract: 3 clean zones */}
-      <header className="h-14 px-4 md:px-6 border-b border-[#38313c] bg-[#17141d] flex items-center justify-between gap-4 md:gap-8 shrink-0">
+      <header className="h-14 px-4 md:px-6 border-b border-[#43394a] bg-[#1c1826] flex items-center justify-between gap-4 md:gap-8 shrink-0">
         <div className="flex items-center gap-3 shrink-0">
           <span className="font-display text-base md:text-lg font-bold text-[#f4ecda] tracking-wide whitespace-nowrap">
             灰轮行会
@@ -603,19 +603,19 @@ export default function App() {
           }}
         />
 
-        <main className="flex-1 min-w-0 flex flex-col bg-[#131117] bg-parchment-grain">
+        <main className="flex-1 min-w-0 flex flex-col bg-[#16131d] bg-parchment-grain">
           {/* Stage Visual Backdrop & Presence Strip */}
-          <div className="relative h-44 md:h-52 border-b border-[#3a323b] overflow-hidden shrink-0 vignette-stage">
+          <div className="relative h-44 md:h-52 border-b border-[#473c4a] overflow-hidden shrink-0 vignette-stage">
             <img
               src={node.backdrop}
               alt={node.name}
               referrerPolicy="no-referrer"
               decoding="async"
               fetchPriority="high"
-              className="w-full h-full object-cover object-center opacity-95 brightness-[1.08] contrast-[1.04] animate-stage-drift"
+              className="w-full h-full object-cover object-center opacity-100 brightness-[1.16] contrast-[1.05] saturate-[1.06] animate-stage-drift"
             />
             <div className={`absolute inset-0 transition-colors duration-700 ${timeTintClass}`} />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#131117] via-[#131117]/32 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#16131d] via-[#16131d]/18 to-transparent" />
             <StageAtmosphereCanvas
               sceneMode={state.sceneMode}
               weather={state.weather}
@@ -624,29 +624,29 @@ export default function App() {
 
             <div className="absolute inset-0 p-4 md:px-6 flex flex-col justify-between">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 px-2.5 py-1 rounded bg-[#141118]/75 border border-[#3f3742]/70 text-[#f2ead8]">
+                <div className="flex items-center gap-2 px-2.5 py-1 rounded bg-[#181420]/78 border border-[#524656]/80 text-[#f4ecda] shadow-sm">
                   <span className="font-display text-base md:text-lg font-bold text-[#faf3e2]">
                     {node.name}
                   </span>
-                  <span aria-hidden="true" className="text-[#8e8475]">
+                  <span aria-hidden="true" className="text-[#a89d8b]">
                     ·
                   </span>
                   <span
                     className={
                       state.sceneMode === 'crisis'
                         ? 'text-[#f0837d] font-semibold'
-                        : 'text-[#e6be72]'
+                        : 'text-[#f0cb7f]'
                     }
                   >
                     {SCENE_MODE_LABEL[state.sceneMode]}
                   </span>
-                  <span aria-hidden="true" className="text-[#8e8475]">
+                  <span aria-hidden="true" className="text-[#a89d8b]">
                     ·
                   </span>
-                  <span className="font-data text-[#d4cab7]">威胁 {state.threatLevel}%</span>
+                  <span className="font-data text-[#e6dec8]">威胁 {state.threatLevel}%</span>
                 </div>
 
-                <div className="font-data text-[#efe6d2] px-2.5 py-1 rounded bg-[#141118]/75 border border-[#3f3742]/70">
+                <div className="font-data text-[#f4ecda] px-2.5 py-1 rounded bg-[#181420]/78 border border-[#524656]/80 shadow-sm">
                   {state.playerName} · HP {state.playerStats.hp}/{state.playerStats.maxHp} · 压力{' '}
                   {state.playerStats.stress}/100
                 </div>
@@ -809,12 +809,12 @@ export default function App() {
           )}
 
           {/* Chronicle Filter Sub-bar */}
-          <div className="px-4 md:px-8 py-2 border-b border-[#312a36] bg-[#17141d] flex items-center justify-between shrink-0">
+          <div className="px-4 md:px-8 py-2 border-b border-[#3a3242] bg-[#1c1826] flex items-center justify-between shrink-0">
             <div className="max-w-3xl w-full mx-auto flex items-center justify-between gap-3">
-              <span className="text-[11px] text-[#afa492]">
+              <span className="text-[11px] text-[#c4b8a4]">
                 行会编年史 · 共 {state.chronicle.length} 条记录
               </span>
-              <div className="flex items-center gap-1 p-0.5 rounded-md bg-[#1f1b25] border border-[#38303e]">
+              <div className="flex items-center gap-1 p-0.5 rounded-md bg-[#241f2f] border border-[#433a4c]">
                 {[
                   { id: 'all' as const, label: '全部' },
                   { id: 'story' as const, label: '叙事对话' },
@@ -826,8 +826,8 @@ export default function App() {
                     onClick={() => setChronicleFilter(f.id)}
                     className={`px-2.5 py-1 rounded text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
                       chronicleFilter === f.id
-                        ? 'bg-[#2e2836] text-[#faf3e2]'
-                        : 'text-[#afa492] hover:text-[#efe7d6]'
+                        ? 'bg-[#362e42] text-[#faf3e2]'
+                        : 'text-[#bfb4a2] hover:text-[#f4ecda]'
                     }`}
                   >
                     {f.label}
@@ -899,7 +899,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="border-t border-[#38313c] bg-[#17141d] px-4 md:px-6 py-3.5 space-y-3 shrink-0">
+            <div className="border-t border-[#43394a] bg-[#1c1826] px-4 md:px-6 py-3.5 space-y-3 shrink-0">
               {apiError && (
                 <div className="max-w-3xl mx-auto p-2.5 rounded-md bg-[#231416] border border-[#6e3539] text-xs text-[#f0b9b6]">
                   {apiError}
@@ -1373,7 +1373,7 @@ export default function App() {
                     onMouseLeave={() => setHoverHint(null)}
                     onBlur={() => setHoverHint(null)}
                     onClick={() => handleSendNarrativeTurn(ch.intentText)}
-                    className="py-1.5 px-3 rounded-md border border-[#2d2830] bg-[#161419] hover:border-[#c89b54] disabled:opacity-45 text-xs text-[#d9cfb9] cursor-pointer whitespace-nowrap transition-colors"
+                    className="py-1.5 px-3 rounded-md border border-[#3e3547] bg-[#221d2b] hover:border-[#e0b86b] disabled:opacity-45 text-xs text-[#e6dec8] cursor-pointer whitespace-nowrap transition-colors"
                   >
                     {ch.label}
                   </button>
@@ -1398,12 +1398,12 @@ export default function App() {
                       ? '未配置 GEMINI_API_KEY（可继续使用上方 0 Token 探索、战斗与经营按钮）'
                       : '输入自由行动、@同伴试探，或向可议和敌人开价买路...'
                   }
-                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-md bg-[#0d0c0e] border border-[#322c35] text-sm text-[#f4ecda] placeholder:text-[#73695b] focus:outline-none focus:border-[#c89b54]"
+                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-md bg-[#131019] border border-[#453b4e] text-sm text-[#faf3e2] placeholder:text-[#968c7d] focus:outline-none focus:border-[#e0b86b]"
                 />
                 <button
                   type="submit"
                   disabled={isSending || !inputText.trim() || state.screen === 'GAME_OVER'}
-                  className="py-2.5 px-4 rounded-md bg-[#c89b54] hover:bg-[#d8ab62] disabled:opacity-40 text-[#110f12] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  className="py-2.5 px-4 rounded-md bg-[#d4a456] hover:bg-[#e4b668] disabled:opacity-40 text-[#141118] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>执行</span>

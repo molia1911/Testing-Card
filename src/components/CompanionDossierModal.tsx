@@ -117,17 +117,17 @@ export function CompanionDossierModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-3xl rounded-lg bg-[#141117] border border-[#4f4130] shadow-2xl overflow-hidden animate-modal-pop max-h-[90vh] flex flex-col"
+        className="relative w-full max-w-3xl rounded-lg bg-[#1b1724] border border-[#68533b] shadow-2xl overflow-hidden animate-modal-pop max-h-[90vh] flex flex-col"
       >
         <BrassCornerFiligree />
 
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-[#2b242d] bg-[#0f0d12] flex items-center justify-between gap-4 shrink-0">
+        <div className="px-5 py-3.5 border-b border-[#382f3f] bg-[#15121c] flex items-center justify-between gap-4 shrink-0">
           <div className="min-w-0">
-            <div className="text-[11px] font-data text-[#c89b54] truncate">
+            <div className="text-[11px] font-data text-[#e0b86b] truncate">
               人物档案 · {companion.factionTag} · {ideal.label}
             </div>
-            <h2 className="font-display text-lg md:text-xl font-bold text-[#f6eedb] truncate">
+            <h2 className="font-display text-lg md:text-xl font-bold text-[#faf3e2] truncate">
               {companion.name} · {companion.title}
             </h2>
           </div>
@@ -135,7 +135,7 @@ export function CompanionDossierModal({
             type="button"
             onClick={onClose}
             aria-label="关闭档案"
-            className="p-1.5 rounded border border-[#342d37] bg-[#17141b] text-[#a59b8b] hover:text-[#f4ecda] hover:border-[#c89b54] cursor-pointer shrink-0"
+            className="p-1.5 rounded border border-[#4a3f4f] bg-[#231d2c] text-[#cfc5b0] hover:text-[#faf3e2] hover:border-[#e0b86b] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -146,7 +146,7 @@ export function CompanionDossierModal({
           <div className="grid grid-cols-1 md:grid-cols-[230px_1fr] gap-5 items-start">
             {/* Left Column: Portrait Showcase, Crests & Signature Skill */}
             <div className="space-y-3.5">
-              <div className="relative mx-auto w-full max-w-[230px] aspect-square rounded-lg overflow-hidden border border-[#5e4b30] bg-[#0e0c10] shadow-xl">
+              <div className="relative mx-auto w-full max-w-[230px] aspect-square rounded-lg overflow-hidden border border-[#7c613d] bg-[#17131e] shadow-xl">
                 <CompanionPortrait
                   src={companion.portrait}
                   name={companion.name}
@@ -154,16 +154,16 @@ export function CompanionDossierModal({
                   grayscale={deadOrGone}
                 />
                 <BrassCornerFiligree />
-                <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-[#0b090d] via-[#0b090d]/85 to-transparent">
+                <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-[#120f17]/90 via-[#120f17]/60 to-transparent">
                   <div className="flex items-center justify-between text-[11px] font-data">
-                    <span className="text-[#e6c27a]">{companion.role}</span>
+                    <span className="text-[#f0cb7f]">{companion.role}</span>
                     <span
                       className={
                         deadOrGone
-                          ? 'text-[#cf6863]'
+                          ? 'text-[#eb837d]'
                           : isPresent
-                          ? 'text-[#7db388]'
-                          : 'text-[#a59b8b]'
+                          ? 'text-[#89c996]'
+                          : 'text-[#c4b8a4]'
                       }
                     >
                       {deadOrGone
@@ -178,26 +178,26 @@ export function CompanionDossierModal({
                 </div>
               </div>
 
-              <div className="p-3 rounded-md bg-[#161319] border border-[#2c2530] space-y-2 text-xs">
+              <div className="p-3 rounded-md bg-[#211c2a] border border-[#3d3447] space-y-2 text-xs">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#968c7d]">行会日薪</span>
-                  <span className="font-data text-[#e6c27a] flex items-center gap-1">
+                  <span className="text-[#b5aa98]">行会日薪</span>
+                  <span className="font-data text-[#f0cb7f] flex items-center gap-1">
                     <Coins className="w-3 h-3" />
                     <span>{companion.dailyWage} 第纳尔/日</span>
                   </span>
                 </div>
-                <div className="pt-2 border-t border-[#252029]">
-                  <div className="text-[11px] font-semibold text-[#d7ccb8]">{ideal.label}</div>
-                  <p className="mt-0.5 text-[11px] text-[#8e8475] leading-relaxed">{ideal.hint}</p>
+                <div className="pt-2 border-t border-[#322b3b]">
+                  <div className="text-[11px] font-semibold text-[#e6dcc8]">{ideal.label}</div>
+                  <p className="mt-0.5 text-[11px] text-[#afa492] leading-relaxed">{ideal.hint}</p>
                 </div>
               </div>
 
-              <div className="p-3 rounded-md bg-[#18141b] border border-[#3d3228] space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e6c27a]">
+              <div className="p-3 rounded-md bg-[#231e2c] border border-[#524334] space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f0cb7f]">
                   <Swords className="w-3.5 h-3.5" />
                   <span>拿手战技 · {sigSkill.name}</span>
                 </div>
-                <p className="text-[11px] text-[#cfc5b0] leading-relaxed">{sigSkill.desc}</p>
+                <p className="text-[11px] text-[#dfd5be] leading-relaxed">{sigSkill.desc}</p>
               </div>
 
               {!deadOrGone && isPresent && (
@@ -207,7 +207,7 @@ export function CompanionDossierModal({
                     onClose();
                     onFocusChat();
                   }}
-                  className="w-full py-2.5 px-4 rounded-md bg-[#c89b54] hover:bg-[#d8ab62] text-[#110f12] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="w-full py-2.5 px-4 rounded-md bg-[#d4a456] hover:bg-[#e4b668] text-[#141118] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>当面试探 / 私聊</span>
@@ -217,14 +217,14 @@ export function CompanionDossierModal({
 
             {/* Right Column: Telemetry Dials, Care, Assignment & Secret Dossier */}
             <div className="space-y-4 min-w-0">
-              <div className="p-3.5 rounded-md bg-[#17141a] border border-[#2c252f]">
-                <p className="font-chronicle text-[13px] text-[#ded4be] leading-relaxed">
+              <div className="p-3.5 rounded-md bg-[#211c2a] border border-[#3d3447]">
+                <p className="font-chronicle text-[13px] text-[#ebe2ce] leading-relaxed">
                   {companion.personaPrompt}
                 </p>
               </div>
 
               {deadOrGone && companion.deathNote && (
-                <div className="p-3 rounded bg-[#211316] border border-[#6b3438] text-xs text-[#eab8b5]">
+                <div className="p-3 rounded bg-[#28161a] border border-[#7c3e43] text-xs text-[#f6d3d0]">
                   {companion.deathNote}
                 </div>
               )}
