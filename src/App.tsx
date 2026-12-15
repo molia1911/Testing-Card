@@ -5,9 +5,16 @@ import {
   OriginPreset,
   PerkId,
   RelicId,
+  SkirmishActionType,
   StatKey,
 } from './engine/types';
 import { RELIC_CATALOG } from './engine/world';
+import {
+  CombatActionItem,
+  computeNextGuidance,
+  getCombatActionGroups,
+  GuidanceCta,
+} from './engine/guidance';
 import {
   acceptContractDeterministic,
   AiTurnPayload,
@@ -16,7 +23,6 @@ import {
   buySupplyDeterministic,
   craftSilverBoltsDeterministic,
   createInitialState,
-  getActiveBondSynergies,
   getAliveCompanions,
   getNode,
   getPresentCompanions,
@@ -74,6 +80,7 @@ import { playTone, SfxKind } from './utils/sfx';
 import {
   ArrowDown,
   BookOpen,
+  ChevronDown,
   Coffee,
   Compass,
   Download,
@@ -82,13 +89,14 @@ import {
   Hammer,
   HeartHandshake,
   Layers,
+  Lightbulb,
   Map as MapIcon,
   PanelRight,
   RotateCcw,
   Scale,
   Send,
   Shield,
-  ShieldAlert,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   Target,
@@ -96,10 +104,12 @@ import {
   Volume2,
   VolumeX,
   Wine,
+  X,
 } from 'lucide-react';
 
 const STORAGE_KEY = 'ashen_caravan_save_v3';
 const LEGACY_STORAGE_KEY = 'ashen_caravan_save_v2';
+const GUIDANCE_DISMISSED_KEY = 'ashen_caravan_guidance_dismissed';
 
 const SCENE_MODE_LABEL: Record<GameState['sceneMode'], string> = {
   camp: '篝火驻扎',
@@ -193,6 +203,17 @@ export default function App() {
   const [warTableNodeId, setWarTableNodeId] = useState<string | null>(null);
   const [showCodexModal, setShowCodexModal] = useState(false);
   const [showCardExport, setShowCardExport] = useState(false);
+  const [guidanceDismissed, setGuidanceDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(GUIDANCE_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [sysMenuOpen, setSysMenuOpen] = useState(false);
+  const [openDockGroup, setOpenDockGroup] = useState<'skills' | 'items' | 'retreat' | 'more' | null>(null);
+  const [externalAtlasNodeId, setExternalAtlasNodeId] = useState<string | null>(null);
+  const [relicFocusNonce, setRelicFocusNonce] = useState(0);
   const [travelTransition, setTravelTransition] = useState<{
     fromName: string;
     toName: string;
@@ -210,6 +231,28 @@ export default function App() {
       .then((d: { geminiConfigured?: boolean }) => setGeminiReady(Boolean(d.geminiConfigured)))
       .catch(() => setGeminiReady(false));
   }, []);
+
+  useEffect(() => {
+    if (!sysMenuOpen && !openDockGroup) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSysMenuOpen(false);
+        setOpenDockGroup(null);
+      }
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-popover-container="true"]')) return;
+      setSysMenuOpen(false);
+      setOpenDockGroup(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onMouseDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onMouseDown);
+    };
+  }, [sysMenuOpen, openDockGroup]);
 
   useEffect(() => {
     if (!confirmReset) return;
@@ -414,6 +457,82 @@ export default function App() {
     });
   }, [state?.chronicle, chronicleFilter]);
 
+  const toggleGuidanceBar = () => {
+    playTone('click', sfxEnabled);
+    setGuidanceDismissed((prev) => {
+      const next = !prev;
+      try {
+        if (next) localStorage.setItem(GUIDANCE_DISMISSED_KEY, '1');
+        else localStorage.removeItem(GUIDANCE_DISMISSED_KEY);
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
+
+  const handleRunCombatItem = (item: CombatActionItem) => {
+    setOpenDockGroup(null);
+    setHoverHint(null);
+    playTone(item.sfx, sfxEnabled);
+    setState((prev) => (prev ? performSkirmishAction(prev, item.action) : prev));
+  };
+
+  const handleGuidanceCta = (cta: GuidanceCta) => {
+    setOpenDockGroup(null);
+    if (cta.kind === 'open_tab_satchel') {
+      playTone('click', sfxEnabled);
+      setActiveTab('satchel');
+      if (window.innerWidth < 1024) setMobileDrawerOpen(true);
+      return;
+    }
+    if (cta.kind === 'open_tab_atlas') {
+      playTone('click', sfxEnabled);
+      setActiveTab('atlas');
+      if (cta.targetNodeId) setExternalAtlasNodeId(cta.targetNodeId);
+      if (window.innerWidth < 1024) setMobileDrawerOpen(true);
+      return;
+    }
+    if (cta.kind === 'open_tab_roster') {
+      playTone('click', sfxEnabled);
+      setActiveTab('roster');
+      if (window.innerWidth < 1024) setMobileDrawerOpen(true);
+      return;
+    }
+    if (cta.kind === 'run_explore') {
+      playTone('dice', sfxEnabled);
+      setState((prev) => (prev ? performDeterministicExplore(prev) : prev));
+      return;
+    }
+    if (cta.kind === 'run_short_rest') {
+      playTone('heal', sfxEnabled);
+      setState((prev) => (prev ? shortRestDeterministic(prev) : prev));
+      return;
+    }
+    if (cta.kind === 'run_camp_rest') {
+      playTone('coin', sfxEnabled);
+      setState((prev) => (prev ? restAtCamp(prev) : prev));
+      return;
+    }
+    if (cta.kind === 'run_skirmish' && cta.skirmishAction) {
+      const a: SkirmishActionType = cta.skirmishAction;
+      const tone: SfxKind =
+        a === 'spell_heal' || a === 'combo_vigil_spade'
+          ? 'heal'
+          : a === 'spell' || a === 'cantrip' || a === 'combo_shield_alchemist'
+          ? 'spell'
+          : a === 'fire_oil' || a === 'scroll_fireball'
+          ? 'scroll'
+          : a === 'retreat'
+          ? 'dice'
+          : a === 'shield_wall' || a === 'smoke_powder'
+          ? 'click'
+          : 'sword';
+      playTone(tone, sfxEnabled);
+      setState((prev) => (prev ? performSkirmishAction(prev, a) : prev));
+    }
+  };
+
   if (!state) {
     return (
       <TitleOriginScreen
@@ -427,23 +546,6 @@ export default function App() {
   const node = getNode(state.nodeId);
   const presentCompanions = getPresentCompanions(state);
   const aliveCompanions = getAliveCompanions(state);
-  const fireOilQty = state.inventory.find((i) => i.id === 'fire_oil')?.qty ?? 0;
-  const smokeQty = state.inventory.find((i) => i.id === 'smoke_powder')?.qty ?? 0;
-  const scrollQty = state.inventory.find((i) => i.id === 'scroll_fireball')?.qty ?? 0;
-
-  const aldricPresent = presentCompanions.find((c) => c.id === 'aldric');
-  const kaelPresent = presentCompanions.find((c) => c.id === 'kael' && c.ammo > 0);
-  const miraPresent = presentCompanions.find((c) => c.id === 'mira');
-  const baronPresent = presentCompanions.find((c) => c.id === 'baron');
-  const anyCasterPresent = presentCompanions.find((c) => c.maxSpellSlots > 0);
-  const readyCaster = presentCompanions.find((c) => c.spellSlots > 0);
-  const vesperaReady = presentCompanions.find((c) => c.id === 'vespera' && c.spellSlots > 0);
-  const combatSynergies = getActiveBondSynergies(state, 'combat');
-  const hasShieldAlchemist =
-    combatSynergies.some((s) => s.id === 'shield_and_alchemist') && Boolean(vesperaReady);
-  const hasForgeSilver =
-    combatSynergies.some((s) => s.id === 'forge_and_silver') && Boolean(kaelPresent);
-  const hasVigilSpade = combatSynergies.some((s) => s.id === 'vigil_and_spade');
   const equippedRelicNames = state.equippedRelics
     .map((id) => RELIC_CATALOG.find((r) => r.id === id)?.name)
     .filter(Boolean);
@@ -461,6 +563,61 @@ export default function App() {
       travelTransition
   );
 
+  const guidance = computeNextGuidance(state);
+  const combatGroups = state.activeEncounter ? getCombatActionGroups(state) : null;
+  const preferCampRest = state.hour >= 20 || state.sceneMode === 'camp';
+  const campFeastAvailable =
+    state.sceneMode === 'camp' &&
+    state.lastCampActionDay < state.day &&
+    state.caravan.rations >= 2;
+  const primarySuggestedChoice = state.suggestedChoices[0] ?? null;
+  const extraSuggestedChoices = state.suggestedChoices.slice(1);
+
+  const renderCombatIcon = (item: CombatActionItem) => {
+    if (item.itemIconId) {
+      return <ItemArtPlate itemId={item.itemIconId} name={item.label} size="xs" category="tactical" />;
+    }
+    switch (item.action) {
+      case 'shield_wall':
+        return <Shield className="w-4 h-4 shrink-0" />;
+      case 'snipe':
+      case 'combo_forge_silver':
+        return <Target className="w-4 h-4 shrink-0" />;
+      case 'anvil_smash':
+        return <Hammer className="w-4 h-4 shrink-0" />;
+      case 'spell':
+      case 'cantrip':
+      case 'combo_shield_alchemist':
+        return <Sparkles className="w-4 h-4 shrink-0" />;
+      case 'spell_heal':
+      case 'combo_vigil_spade':
+        return <HeartHandshake className="w-4 h-4 shrink-0" />;
+      case 'strike':
+      default:
+        return <Swords className="w-4 h-4 shrink-0" />;
+    }
+  };
+
+  const getCombatBtnToneClass = (item: CombatActionItem, highlighted: boolean) => {
+    if (highlighted || item.isWeaknessCounter) {
+      return 'border-[#d8aa60] bg-[#2c2214] hover:border-[#f4d48c] text-[#f9e7be] ring-1 ring-[#e6c27a]/45 shadow-[0_0_14px_rgba(216,170,96,0.22)]';
+    }
+    switch (item.tone) {
+      case 'crimson':
+        return 'border-[#964242] bg-[#2e1719] hover:border-[#e07670] text-[#f6d9d7]';
+      case 'brass':
+        return 'border-[#7c6642] bg-[#241e14] hover:border-[#d8aa60] text-[#f3e4c4]';
+      case 'emerald':
+        return 'border-[#4a6b52] bg-[#162219] hover:border-[#7db388] text-[#d6ebd9]';
+      case 'azure':
+        return 'border-[#455c78] bg-[#17212e] hover:border-[#8ab2d4] text-[#d7e6f5]';
+      case 'flame':
+        return 'border-[#8a4d2c] bg-[#2a1810] hover:border-[#e88b54] text-[#fce0c7]';
+      default:
+        return 'border-[#453d4a] bg-[#1e1a22] hover:border-[#c89b54] text-[#e6dec8]';
+    }
+  };
+
   const timeTintClass =
     state.hour >= 5 && state.hour < 8
       ? 'bg-[#452b15]/14'
@@ -472,10 +629,10 @@ export default function App() {
 
   return (
     <div className="h-screen w-full bg-[#16131d] text-[#f4ecda] flex flex-col overflow-hidden">
-      {/* Top Bar Contract: 3 clean zones */}
-      <header className="h-14 px-4 md:px-6 border-b border-[#43394a] bg-[#1c1826] flex items-center justify-between gap-4 md:gap-8 shrink-0">
+      {/* Top Bar Contract: 3 clean zones with collapsed System popover */}
+      <header className="h-[58px] px-4 md:px-6 border-b border-[#43394a] bg-[#1c1826] flex items-center justify-between gap-4 md:gap-8 shrink-0">
         <div className="flex items-center gap-3 shrink-0">
-          <span className="font-display text-base md:text-lg font-bold text-[#f4ecda] tracking-wide whitespace-nowrap">
+          <span className="font-display text-lg font-bold text-[#f4ecda] tracking-wide whitespace-nowrap">
             灰轮行会
           </span>
           {!confirmReset ? (
@@ -485,7 +642,7 @@ export default function App() {
                 playTone('click', sfxEnabled);
                 setConfirmReset(true);
               }}
-              className="py-1 px-2 rounded border border-[#2d2730] bg-[#17141a] hover:border-[#c89b54] text-[11px] text-[#a59b8b] hover:text-[#e6dec8] transition-colors cursor-pointer whitespace-nowrap"
+              className="py-1.5 px-2.5 rounded border border-[#2d2730] bg-[#17141a] hover:border-[#c89b54] text-xs text-[#b8ae9c] hover:text-[#e6dec8] transition-colors cursor-pointer whitespace-nowrap"
             >
               返回开局
             </button>
@@ -494,14 +651,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleResetToTitle}
-                className="py-1 px-2 rounded border border-[#8e3d3d] bg-[#2a1517] hover:border-[#e07670] text-[11px] text-[#f4cbc8] cursor-pointer whitespace-nowrap"
+                className="py-1.5 px-2.5 rounded border border-[#8e3d3d] bg-[#2a1517] hover:border-[#e07670] text-xs text-[#f4cbc8] cursor-pointer whitespace-nowrap"
               >
                 确认返回？
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="py-1 px-2 rounded border border-[#2d2730] bg-[#17141a] text-[11px] text-[#968c7d] hover:text-[#e6dec8] cursor-pointer whitespace-nowrap"
+                className="py-1.5 px-2.5 rounded border border-[#2d2730] bg-[#17141a] text-xs text-[#a59b8b] hover:text-[#e6dec8] cursor-pointer whitespace-nowrap"
               >
                 取消
               </button>
@@ -509,7 +666,7 @@ export default function App() {
           )}
         </div>
 
-        <div className="hidden md:flex items-center gap-3 text-xs text-[#b8ae9c] font-data truncate">
+        <div className="hidden md:flex items-center gap-3 text-[13px] text-[#c4b9a6] font-data truncate">
           <span className="text-[#f0e7d5]">{state.chapterTitle}</span>
           <span aria-hidden="true">·</span>
           <span>
@@ -524,14 +681,6 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setSfxEnabled((v) => !v)}
-            title={sfxEnabled ? '静音' : '开启音效'}
-            className="p-2 rounded-md border border-[#2d2730] bg-[#18151b] hover:border-[#c89b54] text-[#cfc5b0] cursor-pointer"
-          >
-            {sfxEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-          </button>
           <input
             ref={importFileRef}
             type="file"
@@ -541,21 +690,14 @@ export default function App() {
           />
           <button
             type="button"
-            onClick={() => importFileRef.current?.click()}
-            title="导入 JSON 存档"
-            className="hidden sm:flex items-center gap-1.5 py-1.5 px-3 rounded-md border border-[#2d2730] bg-[#18151b] hover:border-[#c89b54] text-xs text-[#e6dec8] cursor-pointer whitespace-nowrap"
+            onClick={() => {
+              playTone('click', sfxEnabled);
+              setShowCodexModal(true);
+            }}
+            className="hidden sm:flex items-center gap-1.5 py-2 px-3 rounded-md border border-[#3d3447] bg-[#1e1a27] hover:border-[#d8aa60] text-[13px] text-[#f4ecda] cursor-pointer whitespace-nowrap transition-colors"
           >
-            <Upload className="w-3.5 h-3.5" />
-            <span>导入</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportSnapshot}
-            title="导出状态快照 JSON"
-            className="hidden sm:flex items-center gap-1.5 py-1.5 px-3 rounded-md border border-[#2d2730] bg-[#18151b] hover:border-[#c89b54] text-xs text-[#e6dec8] cursor-pointer whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>导出</span>
+            <BookOpen className="w-4 h-4 text-[#e0b86b]" />
+            <span>见闻录</span>
           </button>
           <button
             type="button"
@@ -564,17 +706,92 @@ export default function App() {
               setShowCardExport(true);
             }}
             title="世界书、人物卡与 .dshcard 导出工坊"
-            className="flex items-center gap-1.5 py-1.5 px-3 rounded-md border border-[#5a472e] bg-[#1b1713] hover:border-[#c89b54] text-xs text-[#e6c27a] cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-1.5 py-2 px-3 rounded-md border border-[#5a472e] bg-[#1b1713] hover:border-[#c89b54] text-[13px] text-[#e6c27a] cursor-pointer whitespace-nowrap transition-colors"
           >
-            <FileArchive className="w-3.5 h-3.5" />
+            <FileArchive className="w-4 h-4" />
             <span>导出卡包</span>
           </button>
+
+          <div className="relative" data-popover-container="true">
+            <button
+              type="button"
+              aria-expanded={sysMenuOpen}
+              onClick={() => {
+                playTone('click', sfxEnabled);
+                setOpenDockGroup(null);
+                setSysMenuOpen((v) => !v);
+              }}
+              className="flex items-center gap-1.5 py-2 px-3 rounded-md border border-[#3a3242] bg-[#18151f] hover:border-[#c89b54] text-[13px] text-[#e6dec8] cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#c89b54]" />
+              <span>系统</span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#a59b8b]" />
+            </button>
+            {sysMenuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-56 rounded-lg border border-[#52463a] bg-[#1a1622] shadow-2xl p-1.5 z-50 space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSfxEnabled((v) => !v);
+                    setSysMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-md hover:bg-[#272132] text-[13px] text-[#f4ecda] cursor-pointer text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    {sfxEnabled ? <Volume2 className="w-4 h-4 text-[#e0b86b]" /> : <VolumeX className="w-4 h-4 text-[#a59b8b]" />}
+                    <span>音效与提示音</span>
+                  </span>
+                  <span className="text-xs font-data text-[#c89b54]">{sfxEnabled ? '开启' : '静音'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSysMenuOpen(false);
+                    importFileRef.current?.click();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-md hover:bg-[#272132] text-[13px] text-[#f4ecda] cursor-pointer text-left"
+                >
+                  <Upload className="w-4 h-4 text-[#c89b54]" />
+                  <span>导入 JSON 存档</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSysMenuOpen(false);
+                    handleExportSnapshot();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-md hover:bg-[#272132] text-[13px] text-[#f4ecda] cursor-pointer text-left"
+                >
+                  <Download className="w-4 h-4 text-[#c89b54]" />
+                  <span>导出 JSON 存档</span>
+                </button>
+                <div className="my-1 border-t border-[#322b3b]" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleGuidanceBar();
+                    setSysMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-md hover:bg-[#272132] text-[13px] text-[#f4ecda] cursor-pointer text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <Lightbulb className="w-4 h-4 text-[#e6c27a]" />
+                    <span>当下指引条</span>
+                  </span>
+                  <span className="text-xs font-data text-[#c89b54]">
+                    {guidanceDismissed ? '已隐藏' : '显示中'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={() => setMobileDrawerOpen((v) => !v)}
-            className="lg:hidden flex items-center gap-1.5 py-1.5 px-3 rounded-md border border-[#c89b54]/50 bg-[#1c181f] text-xs text-[#f4ecda] cursor-pointer whitespace-nowrap"
+            className="lg:hidden flex items-center gap-1.5 py-2 px-3 rounded-md border border-[#c89b54]/50 bg-[#1c181f] text-[13px] text-[#f4ecda] cursor-pointer whitespace-nowrap"
           >
-            <PanelRight className="w-3.5 h-3.5" />
+            <PanelRight className="w-4 h-4" />
             <span>战术面板</span>
           </button>
         </div>
@@ -600,12 +817,13 @@ export default function App() {
           onOpenCaravanTab={() => {
             playTone('click', sfxEnabled);
             setActiveTab('caravan');
+            setRelicFocusNonce((n) => n + 1);
           }}
         />
 
         <main className="flex-1 min-w-0 flex flex-col bg-[#16131d] bg-parchment-grain">
           {/* Stage Visual Backdrop & Presence Strip */}
-          <div className="relative h-44 md:h-52 border-b border-[#473c4a] overflow-hidden shrink-0 vignette-stage">
+          <div className="relative h-44 md:h-48 border-b border-[#473c4a] overflow-hidden shrink-0 vignette-stage">
             <img
               src={node.backdrop}
               alt={node.name}
@@ -623,9 +841,9 @@ export default function App() {
             />
 
             <div className="absolute inset-0 p-4 md:px-6 flex flex-col justify-between">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 px-2.5 py-1 rounded bg-[#181420]/78 border border-[#524656]/80 text-[#f4ecda] shadow-sm">
-                  <span className="font-display text-base md:text-lg font-bold text-[#faf3e2]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded bg-[#181420]/82 border border-[#524656]/80 text-[#f4ecda] shadow-sm">
+                  <span className="font-display text-lg md:text-xl font-bold text-[#faf3e2]">
                     {node.name}
                   </span>
                   <span aria-hidden="true" className="text-[#a89d8b]">
@@ -646,14 +864,14 @@ export default function App() {
                   <span className="font-data text-[#e6dec8]">威胁 {state.threatLevel}%</span>
                 </div>
 
-                <div className="font-data text-[#f4ecda] px-2.5 py-1 rounded bg-[#181420]/78 border border-[#524656]/80 shadow-sm">
+                <div className="font-data text-[#f4ecda] px-3 py-1.5 rounded bg-[#181420]/82 border border-[#524656]/80 shadow-sm">
                   {state.playerName} · HP {state.playerStats.hp}/{state.playerStats.maxHp} · 压力{' '}
                   {state.playerStats.stress}/100
                 </div>
               </div>
 
               <div className="flex items-end justify-between gap-4">
-                <div className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded bg-[#141118]/78 border border-[#3d3540]/80 text-[11px] text-[#e6dec8]">
+                <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded bg-[#141118]/80 border border-[#3d3540]/80 text-xs text-[#e6dec8]">
                   <span className="text-[#e0b86b]">{node.subtitle}</span>
                   {equippedRelicNames.length > 0 && (
                     <>
@@ -685,10 +903,10 @@ export default function App() {
                       >
                         <CompanionPortrait src={c.portrait} name={c.name} className="w-8 h-8" />
                         <div className="text-left">
-                          <div className="text-[11px] font-medium text-[#f4ecda] leading-tight whitespace-nowrap">
+                          <div className="text-xs font-medium text-[#f4ecda] leading-tight whitespace-nowrap">
                             {c.name}
                           </div>
-                          <div className="text-[10px] font-data text-[#cfc5b0] leading-tight whitespace-nowrap">
+                          <div className="text-[11px] font-data text-[#cfc5b0] leading-tight whitespace-nowrap">
                             HP {c.hp} · 压 {c.stress}
                             {c.maxSpellSlots > 0 ? ` · 术 ${c.spellSlots}` : ''}
                             {c.maxAmmo > 0 ? ` · 矢 ${c.ammo}` : ''}
@@ -699,9 +917,10 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="lg:hidden text-[11px] font-data text-[#cfc5b0] whitespace-nowrap mr-1">
-                    存活同伴 {aliveCompanions.length}/4
+                {/* Mobile-only quick modal bar (desktop removes duplicates of Right Drawer & Topbar) */}
+                <div className="flex lg:hidden items-center gap-2 shrink-0">
+                  <span className="text-xs font-data text-[#cfc5b0] whitespace-nowrap mr-1">
+                    存活 {aliveCompanions.length}/4
                   </span>
                   <button
                     type="button"
@@ -709,10 +928,10 @@ export default function App() {
                       playTone('click', sfxEnabled);
                       setWarTableNodeId(state.nodeId);
                     }}
-                    className="py-1 px-2.5 rounded-md bg-[#19151f]/90 border border-[#4c424b] hover:border-[#d8aa60] text-[11px] text-[#f4ecda] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                    className="py-1.5 px-2.5 rounded-md bg-[#19151f]/90 border border-[#4c424b] hover:border-[#d8aa60] text-xs text-[#f4ecda] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                   >
                     <MapIcon className="w-3.5 h-3.5 text-[#e0b86b]" />
-                    <span>大舆图</span>
+                    <span>舆图</span>
                   </button>
                   <button
                     type="button"
@@ -720,7 +939,7 @@ export default function App() {
                       playTone('click', sfxEnabled);
                       setShowCodexModal(true);
                     }}
-                    className="py-1 px-2.5 rounded-md bg-[#19151f]/90 border border-[#4c424b] hover:border-[#d8aa60] text-[11px] text-[#f4ecda] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                    className="py-1.5 px-2.5 rounded-md bg-[#19151f]/90 border border-[#4c424b] hover:border-[#d8aa60] text-xs text-[#f4ecda] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                   >
                     <BookOpen className="w-3.5 h-3.5 text-[#e0b86b]" />
                     <span>见闻录</span>
@@ -731,10 +950,10 @@ export default function App() {
                       playTone('click', sfxEnabled);
                       setDioramaFocus('overview');
                     }}
-                    className="py-1 px-2.5 rounded-md bg-[#1e1915]/90 border border-[#614e34] hover:border-[#e6c27a] text-[11px] text-[#f0cb7f] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                    className="py-1.5 px-2.5 rounded-md bg-[#1e1915]/90 border border-[#614e34] hover:border-[#e6c27a] text-xs text-[#f0cb7f] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                   >
                     <Layers className="w-3.5 h-3.5" />
-                    <span>车队绘卷</span>
+                    <span>绘卷</span>
                   </button>
                 </div>
               </div>
@@ -768,7 +987,7 @@ export default function App() {
                     size="md"
                   />
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#f3cbc8]">
+                    <div className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-[#f3cbc8]">
                       <span>
                         第 {state.activeEncounter.round} 回合 · {state.activeEncounter.name}
                       </span>
@@ -782,7 +1001,7 @@ export default function App() {
                         <span className="font-data text-[#e6c27a]">· 可输入文本议和/贿赂</span>
                       )}
                     </div>
-                    <div className="mt-1 text-[11px] text-[#cba9a6]">
+                    <div className="mt-1 text-xs text-[#cba9a6]">
                       {state.activeEncounter.trait} · 弱点提示：{state.activeEncounter.weaknessHint}
                     </div>
                   </div>
@@ -811,7 +1030,7 @@ export default function App() {
           {/* Chronicle Filter Sub-bar */}
           <div className="px-4 md:px-8 py-2 border-b border-[#3a3242] bg-[#1c1826] flex items-center justify-between shrink-0">
             <div className="max-w-3xl w-full mx-auto flex items-center justify-between gap-3">
-              <span className="text-[11px] text-[#c4b8a4]">
+              <span className="text-xs text-[#c4b8a4]">
                 行会编年史 · 共 {state.chronicle.length} 条记录
               </span>
               <div className="flex items-center gap-1 p-0.5 rounded-md bg-[#241f2f] border border-[#433a4c]">
@@ -824,7 +1043,7 @@ export default function App() {
                     key={f.id}
                     type="button"
                     onClick={() => setChronicleFilter(f.id)}
-                    className={`px-2.5 py-1 rounded text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2.5 py-1 rounded text-xs transition-colors cursor-pointer whitespace-nowrap ${
                       chronicleFilter === f.id
                         ? 'bg-[#362e42] text-[#faf3e2]'
                         : 'text-[#bfb4a2] hover:text-[#f4ecda]'
@@ -855,27 +1074,77 @@ export default function App() {
               <button
                 type="button"
                 onClick={scrollChronicleToBottom}
-                className="absolute bottom-3 right-6 py-1.5 px-3 rounded-md bg-[#1a171e]/95 border border-[#c89b54]/60 text-xs text-[#f4ecda] shadow-lg flex items-center gap-1.5 hover:bg-[#242029] cursor-pointer animate-chronicle-enter"
+                className="absolute bottom-3 right-6 py-2 px-3 rounded-md bg-[#1a171e]/95 border border-[#c89b54]/60 text-[13px] text-[#f4ecda] shadow-lg flex items-center gap-1.5 hover:bg-[#242029] cursor-pointer animate-chronicle-enter"
               >
-                <ArrowDown className="w-3.5 h-3.5 text-[#c89b54]" />
+                <ArrowDown className="w-4 h-4 text-[#c89b54]" />
                 <span>回到底部</span>
               </button>
             )}
           </div>
 
-          {/* Dilemma Arbitration Overlay Card OR Normal Command Dock */}
+          {/* Collapsible Beginner Onboarding / Next-Step Guidance Strip */}
+          {guidance && !guidanceDismissed && (
+            <div className="px-4 md:px-6 py-2.5 border-t border-[#4a3e2c] bg-[#1e1915] shrink-0">
+              <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                  <span
+                    className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold border ${
+                      guidance.tone === 'crimson'
+                        ? 'bg-[#2c1518] border-[#8c3d41] text-[#f5c7c4]'
+                        : guidance.tone === 'emerald'
+                        ? 'bg-[#142319] border-[#446b50] text-[#bce3c4]'
+                        : 'bg-[#2a2013] border-[#785e36] text-[#f0cb7f]'
+                    }`}
+                  >
+                    <Lightbulb className="w-3.5 h-3.5" />
+                    <span>当下指引 · {guidance.badge}</span>
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-medium text-[#f8f1e0] leading-snug">
+                      {guidance.title}
+                    </div>
+                    <div className="text-xs text-[#bdb19d] leading-snug mt-0.5">
+                      {guidance.detail}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {guidance.cta && (
+                    <button
+                      type="button"
+                      onClick={() => handleGuidanceCta(guidance.cta!)}
+                      className="py-1.5 px-3 rounded-md bg-[#c89b54] hover:bg-[#dcb068] text-[#141118] text-[13px] font-semibold cursor-pointer whitespace-nowrap transition-colors"
+                    >
+                      {guidance.cta.label}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={toggleGuidanceBar}
+                    title="收起当下指引条（可在右上角系统菜单中重新打开）"
+                    className="py-1.5 px-2.5 rounded-md border border-[#3d3444] bg-[#17131d] hover:border-[#c89b54] text-xs text-[#b8ae9c] hover:text-[#f4ecda] flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>收起</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Dilemma Arbitration Overlay Card OR Grouped Command Dock */}
           {state.activeDilemma ? (
             <div className="relative border-t border-[#d8aa60]/60 bg-[#1d1923] px-4 md:px-6 py-4 shrink-0">
               <BrassCornerFiligree />
               <div className="max-w-3xl mx-auto space-y-3">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-[13px]">
                   <span className="flex items-center gap-1.5 font-semibold text-[#f0cb7f]">
                     <Scale className="w-4 h-4" />
                     <span>{state.activeDilemma.title}</span>
                   </span>
                   <span className="text-[#b5aa98]">{state.activeDilemma.tag}</span>
                 </div>
-                <p className="text-sm text-[#f4ecda] leading-relaxed">
+                <p className="text-[15px] text-[#f4ecda] leading-relaxed">
                   {state.activeDilemma.prompt}
                 </p>
                 <div className="grid grid-cols-1 gap-2">
@@ -889,8 +1158,8 @@ export default function App() {
                       }}
                       className="p-3 rounded-md border border-[#4a404c] bg-[#16131b] hover:border-[#d8aa60] text-left cursor-pointer transition-colors"
                     >
-                      <div className="text-xs font-semibold text-[#f8f1e0]">{ch.label}</div>
-                      <div className="mt-0.5 text-[11px] font-data text-[#b5aa98]">
+                      <div className="text-[13.5px] font-semibold text-[#f8f1e0]">{ch.label}</div>
+                      <div className="mt-0.5 text-xs font-data text-[#b5aa98]">
                         {ch.consequenceHint}
                       </div>
                     </button>
@@ -899,15 +1168,15 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="border-t border-[#43394a] bg-[#1c1826] px-4 md:px-6 py-3.5 space-y-3 shrink-0">
+            <div className="border-t border-[#43394a] bg-[#1c1826] px-4 md:px-6 py-3.5 space-y-2.5 shrink-0">
               {apiError && (
-                <div className="max-w-3xl mx-auto p-2.5 rounded-md bg-[#231416] border border-[#6e3539] text-xs text-[#f0b9b6]">
+                <div className="max-w-3xl mx-auto p-2.5 rounded-md bg-[#231416] border border-[#6e3539] text-[13px] text-[#f0b9b6]">
                   {apiError}
                 </div>
               )}
 
               {(hoverHint || state.activeEncounter) && (
-                <div className="max-w-3xl mx-auto text-[11px] font-data text-[#b8ae9c] min-h-[18px] flex items-center gap-1.5">
+                <div className="max-w-3xl mx-auto text-xs font-data text-[#b8ae9c] min-h-[20px] flex items-center gap-1.5">
                   <span className="text-[#c89b54] shrink-0">战术预判:</span>
                   <span className="truncate text-[#dcd2bd]">
                     {hoverHint || '悬停或聚焦下方行动按钮，查看伤害、法术位或物资消耗细节'}
@@ -915,369 +1184,186 @@ export default function App() {
                 </div>
               )}
 
-              <div className="max-w-3xl mx-auto flex flex-wrap items-center gap-2">
-                {state.activeEncounter ? (
+              <div className="max-w-3xl mx-auto flex flex-wrap items-center gap-2" data-popover-container="true">
+                {combatGroups ? (
                   <>
-                    <button
-                      type="button"
-                      onMouseEnter={() =>
-                        setHoverHint('2d6 武力协同强攻 · 命中造成 6~11 点伤害；大成功可顺势压制敌人')
-                      }
-                      onFocus={() =>
-                        setHoverHint('2d6 武力协同强攻 · 命中造成 6~11 点伤害；大成功可顺势压制敌人')
-                      }
-                      onMouseLeave={() => setHoverHint(null)}
-                      onBlur={() => setHoverHint(null)}
-                      onClick={() => {
-                        playTone('sword', sfxEnabled);
-                        setState((prev) => (prev ? performSkirmishAction(prev, 'strike') : prev));
-                      }}
-                      className="py-1.5 px-3 rounded-md border border-[#964242] bg-[#2e1719] hover:border-[#e07670] text-xs text-[#f6d9d7] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                    >
-                      <Swords className="w-3.5 h-3.5" />
-                      <span>协同强攻（2d6武力）</span>
-                    </button>
-
-                    {aldricPresent && (
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          setHoverHint('奥德里克架起塔盾 · 本回合获得守备减伤并压制敌方攻势')
-                        }
-                        onFocus={() =>
-                          setHoverHint('奥德里克架起塔盾 · 本回合获得守备减伤并压制敌方攻势')
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
-                        onClick={() => {
-                          playTone('click', sfxEnabled);
-                          setState((prev) =>
-                            prev ? performSkirmishAction(prev, 'shield_wall') : prev
-                          );
-                        }}
-                        className="py-1.5 px-3 rounded-md border border-[#6b5a3d] bg-[#221d14] hover:border-[#c89b54] text-xs text-[#f0e2c4] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <Shield className="w-3.5 h-3.5" />
-                        <span>奥德里克·重盾护阵</span>
-                      </button>
-                    )}
-
-                    {kaelPresent && (
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          setHoverHint(
-                            '消耗 1 枚镀银弩矢 · 高精度远程穿透打击（克制怕银弱点目标）'
-                          )
-                        }
-                        onFocus={() =>
-                          setHoverHint(
-                            '消耗 1 枚镀银弩矢 · 高精度远程穿透打击（克制怕银弱点目标）'
-                          )
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
-                        onClick={() => {
-                          playTone('sword', sfxEnabled);
-                          setState((prev) => (prev ? performSkirmishAction(prev, 'snipe') : prev));
-                        }}
-                        className="py-1.5 px-3 rounded-md border border-[#4a6350] bg-[#162119] hover:border-[#7db388] text-xs text-[#d6ebd9] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <Target className="w-3.5 h-3.5" />
-                        <span>凯尔·冷箭狙杀（矢 {kaelPresent.ammo}）</span>
-                      </button>
-                    )}
-
-                    {miraPresent && (
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          setHoverHint('米拉挥动重锻锤猛击 · 震碎护甲并强制压制敌方一回合')
-                        }
-                        onFocus={() =>
-                          setHoverHint('米拉挥动重锻锤猛击 · 震碎护甲并强制压制敌方一回合')
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
-                        onClick={() => {
-                          playTone('sword', sfxEnabled);
-                          setState((prev) =>
-                            prev ? performSkirmishAction(prev, 'anvil_smash') : prev
-                          );
-                        }}
-                        className="py-1.5 px-3 rounded-md border border-[#69483b] bg-[#241814] hover:border-[#d69a5c] text-xs text-[#f4dec8] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <Hammer className="w-3.5 h-3.5" />
-                        <span>米拉·铁锤破甲</span>
-                      </button>
-                    )}
-
-                    {baronPresent && (
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          setHoverHint('巴隆掘墓铁锹重劈 · 专攻尸鬼与不死族关节要害')
-                        }
-                        onFocus={() =>
-                          setHoverHint('巴隆掘墓铁锹重劈 · 专攻尸鬼与不死族关节要害')
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
-                        onClick={() => {
-                          playTone('sword', sfxEnabled);
-                          setState((prev) =>
-                            prev ? performSkirmishAction(prev, 'shovel_rend') : prev
-                          );
-                        }}
-                        className="py-1.5 px-3 rounded-md border border-[#524942] bg-[#1d1a17] hover:border-[#c89b54] text-xs text-[#e8dfd2] cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        巴隆·铁锹破防
-                      </button>
-                    )}
-
-                    {anyCasterPresent && (
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          setHoverHint('0 环戏法不消耗法术位 · 稳定造成轻度奥术/圣光伤害')
-                        }
-                        onFocus={() =>
-                          setHoverHint('0 环戏法不消耗法术位 · 稳定造成轻度奥术/圣光伤害')
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
-                        onClick={() => {
-                          playTone('spell', sfxEnabled);
-                          setState((prev) => (prev ? performSkirmishAction(prev, 'cantrip') : prev));
-                        }}
-                        className="py-1.5 px-3 rounded-md border border-[#3d4d5e] bg-[#141a22] hover:border-[#8ab2d4] text-xs text-[#cce0f2] cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        {anyCasterPresent.name}·0环戏法
-                      </button>
-                    )}
-
-                    {readyCaster && (
-                      <>
+                    {/* Pinned primary strike + auto-promoted weakness counters + emergency heal */}
+                    {combatGroups.pinned.map((item) => {
+                      const isRec = guidance?.highlightKey === item.action;
+                      return (
                         <button
+                          key={item.action}
                           type="button"
-                          onMouseEnter={() =>
-                            setHoverHint('消耗 1 个 1 环法术位 · 爆发奥术/圣火重创并克制灵体目标')
-                          }
-                          onFocus={() =>
-                            setHoverHint('消耗 1 个 1 环法术位 · 爆发奥术/圣火重创并克制灵体目标')
-                          }
+                          onMouseEnter={() => setHoverHint(item.hint)}
+                          onFocus={() => setHoverHint(item.hint)}
                           onMouseLeave={() => setHoverHint(null)}
                           onBlur={() => setHoverHint(null)}
-                          onClick={() => {
-                            playTone('spell', sfxEnabled);
-                            setState((prev) => (prev ? performSkirmishAction(prev, 'spell') : prev));
-                          }}
-                          className="py-1.5 px-3 rounded-md border border-[#455c78] bg-[#17212e] hover:border-[#8ab2d4] text-xs text-[#d7e6f5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                          onClick={() => handleRunCombatItem(item)}
+                          className={`py-2 px-3.5 rounded-md border text-[13px] font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${getCombatBtnToneClass(
+                            item,
+                            isRec
+                          )}`}
                         >
-                          <Sparkles className="w-3.5 h-3.5" />
-                          <span>1环曳光圣击（位 {readyCaster.spellSlots}）</span>
+                          {renderCombatIcon(item)}
+                          <span>{item.label}</span>
+                          {item.isWeaknessCounter && (
+                            <span className="ml-0.5 px-1.5 py-0.5 rounded bg-[#d8aa60]/20 text-[11px] font-semibold text-[#f5d58b]">
+                              克制弱点
+                            </span>
+                          )}
                         </button>
+                      );
+                    })}
+
+                    {/* Group 1: Companion Skills Popover */}
+                    {combatGroups.companionSkills.length > 0 && (
+                      <div className="relative">
                         <button
                           type="button"
-                          onMouseEnter={() =>
-                            setHoverHint('消耗 1 个 1 环法术位 · 立即治疗主角与重伤同伴')
-                          }
-                          onFocus={() =>
-                            setHoverHint('消耗 1 个 1 环法术位 · 立即治疗主角与重伤同伴')
-                          }
-                          onMouseLeave={() => setHoverHint(null)}
-                          onBlur={() => setHoverHint(null)}
+                          aria-expanded={openDockGroup === 'skills'}
                           onClick={() => {
-                            playTone('heal', sfxEnabled);
-                            setState((prev) =>
-                              prev ? performSkirmishAction(prev, 'spell_heal') : prev
-                            );
+                            playTone('click', sfxEnabled);
+                            setSysMenuOpen(false);
+                            setOpenDockGroup((v) => (v === 'skills' ? null : 'skills'));
                           }}
-                          className="py-1.5 px-3 rounded-md border border-[#3f635d] bg-[#142220] hover:border-[#7db388] text-xs text-[#d2ebe3] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                          className="py-2 px-3 rounded-md border border-[#4b4156] bg-[#221d2b] hover:border-[#c89b54] text-[13px] text-[#f0e7d5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                         >
-                          <HeartHandshake className="w-3.5 h-3.5" />
-                          <span>1环疗伤真言</span>
+                          <span>同伴战技</span>
+                          <span className="text-xs font-data text-[#c89b54]">
+                            ({combatGroups.companionSkills.length})
+                          </span>
+                          <ChevronDown className="w-3.5 h-3.5 text-[#b8ae9c]" />
                         </button>
-                      </>
+                        {openDockGroup === 'skills' && (
+                          <div className="absolute left-0 bottom-full mb-2 w-72 rounded-lg border border-[#564838] bg-[#1a1622] shadow-2xl p-1.5 z-50 space-y-1">
+                            {combatGroups.companionSkills.map((item) => (
+                              <button
+                                key={item.action}
+                                type="button"
+                                onMouseEnter={() => setHoverHint(item.hint)}
+                                onFocus={() => setHoverHint(item.hint)}
+                                onMouseLeave={() => setHoverHint(null)}
+                                onBlur={() => setHoverHint(null)}
+                                onClick={() => handleRunCombatItem(item)}
+                                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md hover:bg-[#282133] text-left cursor-pointer"
+                              >
+                                <span className="flex items-center gap-2 text-[13px] text-[#f4ecda] min-w-0">
+                                  {renderCombatIcon(item)}
+                                  <span className="truncate">{item.label}</span>
+                                </span>
+                                {item.isWeaknessCounter && (
+                                  <span className="shrink-0 text-[11px] font-semibold text-[#f5d58b]">
+                                    克制
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )}
 
-                    {hasShieldAlchemist && (
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          setHoverHint(
-                            '合击·盾护淬火：消耗维斯佩拉 1 法术位，造成 16+学识 高额伤害并同时护阵+压制+士气 +4'
-                          )
-                        }
-                        onFocus={() =>
-                          setHoverHint(
-                            '合击·盾护淬火：消耗维斯佩拉 1 法术位，造成 16+学识 高额伤害并同时护阵+压制+士气 +4'
-                          )
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
-                        onClick={() => {
-                          playTone('spell', sfxEnabled);
-                          setState((prev) =>
-                            prev ? performSkirmishAction(prev, 'combo_shield_alchemist') : prev
-                          );
-                        }}
-                        className="py-1.5 px-3 rounded-md border border-[#b88b46] bg-[#2a2016] hover:border-[#f0cb7f] text-xs text-[#f9e8c3] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-[#f0cb7f]" />
-                        <span>合击·盾护淬火</span>
-                      </button>
+                    {/* Group 2: Bond Combos & Tactical Items Popover */}
+                    {combatGroups.combosAndItems.length > 0 && (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          aria-expanded={openDockGroup === 'items'}
+                          onClick={() => {
+                            playTone('click', sfxEnabled);
+                            setSysMenuOpen(false);
+                            setOpenDockGroup((v) => (v === 'items' ? null : 'items'));
+                          }}
+                          className="py-2 px-3 rounded-md border border-[#5c4a32] bg-[#241d17] hover:border-[#d8aa60] text-[13px] text-[#f4dfb6] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                        >
+                          <span>道具与合击</span>
+                          <span className="text-xs font-data text-[#e6c27a]">
+                            ({combatGroups.combosAndItems.length})
+                          </span>
+                          <ChevronDown className="w-3.5 h-3.5 text-[#c89b54]" />
+                        </button>
+                        {openDockGroup === 'items' && (
+                          <div className="absolute left-0 bottom-full mb-2 w-72 rounded-lg border border-[#5c4a32] bg-[#1a1622] shadow-2xl p-1.5 z-50 space-y-1">
+                            {combatGroups.combosAndItems.map((item) => (
+                              <button
+                                key={item.action}
+                                type="button"
+                                onMouseEnter={() => setHoverHint(item.hint)}
+                                onFocus={() => setHoverHint(item.hint)}
+                                onMouseLeave={() => setHoverHint(null)}
+                                onBlur={() => setHoverHint(null)}
+                                onClick={() => handleRunCombatItem(item)}
+                                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md hover:bg-[#282133] text-left cursor-pointer"
+                              >
+                                <span className="flex items-center gap-2 text-[13px] text-[#f4ecda] min-w-0">
+                                  {renderCombatIcon(item)}
+                                  <span className="truncate">{item.label}</span>
+                                </span>
+                                {item.isWeaknessCounter && (
+                                  <span className="shrink-0 text-[11px] font-semibold text-[#f5d58b]">
+                                    克制
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     )}
 
-                    {hasForgeSilver && (
+                    {/* Group 3: Retreat & Negotiate Popover */}
+                    <div className="relative">
                       <button
                         type="button"
-                        onMouseEnter={() =>
-                          setHoverHint(
-                            '合击·破甲穿心矢：消耗 1 枚弩矢，米拉震开甲胄配合凯尔穿透点射造成 18+武力 伤害并压制'
-                          )
-                        }
-                        onFocus={() =>
-                          setHoverHint(
-                            '合击·破甲穿心矢：消耗 1 枚弩矢，米拉震开甲胄配合凯尔穿透点射造成 18+武力 伤害并压制'
-                          )
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
-                        onClick={() => {
-                          playTone('sword', sfxEnabled);
-                          setState((prev) =>
-                            prev ? performSkirmishAction(prev, 'combo_forge_silver') : prev
-                          );
-                        }}
-                        className="py-1.5 px-3 rounded-md border border-[#5f8d68] bg-[#19281d] hover:border-[#89c996] text-xs text-[#def2e1] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <Target className="w-3.5 h-3.5 text-[#89c996]" />
-                        <span>合击·破甲穿心矢</span>
-                      </button>
-                    )}
-
-                    {hasVigilSpade && (
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          setHoverHint(
-                            '合击·安魂净葬（0消耗）：瑟拉与巴隆夹击敌阵，同时在场全员回血 +6、压力 -5'
-                          )
-                        }
-                        onFocus={() =>
-                          setHoverHint(
-                            '合击·安魂净葬（0消耗）：瑟拉与巴隆夹击敌阵，同时在场全员回血 +6、压力 -5'
-                          )
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
-                        onClick={() => {
-                          playTone('heal', sfxEnabled);
-                          setState((prev) =>
-                            prev ? performSkirmishAction(prev, 'combo_vigil_spade') : prev
-                          );
-                        }}
-                        className="py-1.5 px-3 rounded-md border border-[#617b96] bg-[#18222d] hover:border-[#9dc3e6] text-xs text-[#dceafa] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <HeartHandshake className="w-3.5 h-3.5 text-[#9dc3e6]" />
-                        <span>合击·安魂净葬</span>
-                      </button>
-                    )}
-
-                    {scrollQty > 0 && (
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          setHoverHint('焚毁 1 张火球术残卷 · 造成巨额烈焰范围伤害并压制首领')
-                        }
-                        onFocus={() =>
-                          setHoverHint('焚毁 1 张火球术残卷 · 造成巨额烈焰范围伤害并压制首领')
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
-                        onClick={() => {
-                          playTone('scroll', sfxEnabled);
-                          setState((prev) =>
-                            prev ? performSkirmishAction(prev, 'scroll_fireball') : prev
-                          );
-                        }}
-                        className="py-1.5 px-2.5 rounded-md border border-[#9e532b] bg-[#2e180e] hover:border-[#e88b54] text-xs text-[#fce0c7] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <ItemArtPlate itemId="scroll_fireball" name="火球术焦边残卷" size="xs" category="tactical" />
-                        <span>焚毁火球术残卷（×{scrollQty}）</span>
-                      </button>
-                    )}
-
-                    {fireOilQty > 0 && (
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          setHoverHint('消耗 1 瓶火油 · 灼烧敌人并触发畏火弱点双倍压制')
-                        }
-                        onFocus={() =>
-                          setHoverHint('消耗 1 瓶火油 · 灼烧敌人并触发畏火弱点双倍压制')
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
-                        onClick={() => {
-                          playTone('scroll', sfxEnabled);
-                          setState((prev) =>
-                            prev ? performSkirmishAction(prev, 'fire_oil') : prev
-                          );
-                        }}
-                        className="py-1.5 px-2.5 rounded-md border border-[#6e4a2b] bg-[#261a12] hover:border-[#c89b54] text-xs text-[#f4dfb6] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                      >
-                        <ItemArtPlate itemId="fire_oil" name="封蜡火油瓶" size="xs" category="tactical" />
-                        <span>投掷火油（×{fireOilQty}）</span>
-                      </button>
-                    )}
-
-                    {smokeQty > 0 && (
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          setHoverHint('消耗 1 袋石灰粉 · 致盲敌人并压制其本回合攻势')
-                        }
-                        onFocus={() =>
-                          setHoverHint('消耗 1 袋石灰粉 · 致盲敌人并压制其本回合攻势')
-                        }
-                        onMouseLeave={() => setHoverHint(null)}
-                        onBlur={() => setHoverHint(null)}
+                        aria-expanded={openDockGroup === 'retreat'}
                         onClick={() => {
                           playTone('click', sfxEnabled);
-                          setState((prev) =>
-                            prev ? performSkirmishAction(prev, 'smoke_powder') : prev
-                          );
+                          setSysMenuOpen(false);
+                          setOpenDockGroup((v) => (v === 'retreat' ? null : 'retreat'));
                         }}
-                        className="py-1.5 px-2.5 rounded-md border border-[#4a4452] bg-[#1e1b22] hover:border-[#c89b54] text-xs text-[#dfd8e6] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                        className="py-2 px-3 rounded-md border border-[#3e3645] bg-[#191620] hover:border-[#c89b54] text-[13px] text-[#dcd2bd] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
-                        <ItemArtPlate itemId="smoke_powder" name="致盲石灰粉" size="xs" category="tactical" />
-                        <span>撒石灰粉（×{smokeQty}）</span>
+                        <span>撤退与议和</span>
+                        <ChevronDown className="w-3.5 h-3.5 text-[#a59b8b]" />
                       </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onMouseEnter={() =>
-                        setHoverHint('2d6 诡诈掩护撤离 · 脱离本次遭遇战（可能擦伤大篷车）')
-                      }
-                      onFocus={() =>
-                        setHoverHint('2d6 诡诈掩护撤离 · 脱离本次遭遇战（可能擦伤大篷车）')
-                      }
-                      onMouseLeave={() => setHoverHint(null)}
-                      onBlur={() => setHoverHint(null)}
-                      onClick={() => {
-                        playTone('dice', sfxEnabled);
-                        setState((prev) => (prev ? performSkirmishAction(prev, 'retreat') : prev));
-                      }}
-                      className="py-1.5 px-3 rounded-md border border-[#3a333c] bg-[#18151b] hover:border-[#c89b54] text-xs text-[#cfc5b0] cursor-pointer whitespace-nowrap transition-colors"
-                    >
-                      掩护撤退
-                    </button>
+                      {openDockGroup === 'retreat' && (
+                        <div className="absolute right-0 sm:left-0 sm:right-auto bottom-full mb-2 w-64 rounded-lg border border-[#4a4050] bg-[#1a1622] shadow-2xl p-1.5 z-50 space-y-1">
+                          <button
+                            type="button"
+                            onMouseEnter={() => setHoverHint(combatGroups.retreatAction.hint)}
+                            onFocus={() => setHoverHint(combatGroups.retreatAction.hint)}
+                            onMouseLeave={() => setHoverHint(null)}
+                            onBlur={() => setHoverHint(null)}
+                            onClick={() => handleRunCombatItem(combatGroups.retreatAction)}
+                            className="w-full px-3 py-2 rounded-md hover:bg-[#282133] text-left text-[13px] text-[#f4ecda] cursor-pointer"
+                          >
+                            {combatGroups.retreatAction.label}
+                          </button>
+                          {state.suggestedChoices.map((ch, idx) => (
+                            <button
+                              key={`${ch.label}_${idx}`}
+                              type="button"
+                              disabled={isSending || state.screen === 'GAME_OVER'}
+                              onMouseEnter={() => setHoverHint(`AI 叙事引导：${ch.intentText}`)}
+                              onFocus={() => setHoverHint(`AI 叙事引导：${ch.intentText}`)}
+                              onMouseLeave={() => setHoverHint(null)}
+                              onBlur={() => setHoverHint(null)}
+                              onClick={() => {
+                                setOpenDockGroup(null);
+                                handleSendNarrativeTurn(ch.intentText);
+                              }}
+                              className="w-full px-3 py-2 rounded-md hover:bg-[#282133] disabled:opacity-45 text-left text-[13px] text-[#e6dec8] cursor-pointer"
+                            >
+                              {ch.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <>
+                    {/* Normal Mode Pinned 1: Explore */}
                     <button
                       type="button"
                       onMouseEnter={() =>
@@ -1289,95 +1375,201 @@ export default function App() {
                       onMouseLeave={() => setHoverHint(null)}
                       onBlur={() => setHoverHint(null)}
                       onClick={() => {
+                        setOpenDockGroup(null);
                         playTone('dice', sfxEnabled);
                         setState((prev) => (prev ? performDeterministicExplore(prev) : prev));
                       }}
-                      className="py-1.5 px-3 rounded-md border border-[#4f4232] bg-[#211b15] hover:border-[#c89b54] text-xs text-[#f4ecda] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                      className={`py-2 px-3.5 rounded-md border text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                        guidance?.highlightKey === 'explore'
+                          ? 'border-[#d8aa60] bg-[#2b2216] hover:border-[#f4d48c] text-[#faf0d7] ring-1 ring-[#e6c27a]/45 shadow-[0_0_14px_rgba(216,170,96,0.2)]'
+                          : 'border-[#5a4a34] bg-[#231d16] hover:border-[#c89b54] text-[#f4ecda]'
+                      }`}
                     >
-                      <Compass className="w-3.5 h-3.5 text-[#c89b54]" />
+                      <Compass className="w-4 h-4 text-[#e0b86b]" />
                       <span>探索搜刮（2h）</span>
                     </button>
-                    <button
-                      type="button"
-                      onMouseEnter={() =>
-                        setHoverHint('消耗 2 小时 · 不消耗口粮，全队恢复少量生命并舒缓压力')
-                      }
-                      onFocus={() =>
-                        setHoverHint('消耗 2 小时 · 不消耗口粮，全队恢复少量生命并舒缓压力')
-                      }
-                      onMouseLeave={() => setHoverHint(null)}
-                      onBlur={() => setHoverHint(null)}
-                      onClick={() => {
-                        playTone('heal', sfxEnabled);
-                        setState((prev) => (prev ? shortRestDeterministic(prev) : prev));
-                      }}
-                      className="py-1.5 px-3 rounded-md border border-[#342f37] bg-[#19161c] hover:border-[#c89b54] text-xs text-[#e6dec8] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                    >
-                      <Coffee className="w-3.5 h-3.5 text-[#c89b54]" />
-                      <span>原地短休（2h）</span>
-                    </button>
-                    <button
-                      type="button"
-                      onMouseEnter={() =>
-                        setHoverHint('消耗 8 小时及每日口粮薪水 · 重置法术位、修车并触发营地异动')
-                      }
-                      onFocus={() =>
-                        setHoverHint('消耗 8 小时及每日口粮薪水 · 重置法术位、修车并触发营地异动')
-                      }
-                      onMouseLeave={() => setHoverHint(null)}
-                      onBlur={() => setHoverHint(null)}
-                      onClick={() => {
-                        playTone('coin', sfxEnabled);
-                        setState((prev) => (prev ? restAtCamp(prev) : prev));
-                      }}
-                      className="py-1.5 px-3 rounded-md border border-[#342f37] bg-[#19161c] hover:border-[#c89b54] text-xs text-[#e6dec8] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                    >
-                      <Flame className="w-3.5 h-3.5 text-[#c89b54]" />
-                      <span>扎营长休（8h）</span>
-                    </button>
-                    {state.sceneMode === 'camp' &&
-                      state.lastCampActionDay < state.day &&
-                      state.caravan.rations >= 2 && (
-                        <button
-                          type="button"
-                          onMouseEnter={() =>
-                            setHoverHint('消耗 2 份口粮 · 提振士气、降低压力并增进全体同伴信任')
-                          }
-                          onFocus={() =>
-                            setHoverHint('消耗 2 份口粮 · 提振士气、降低压力并增进全体同伴信任')
-                          }
-                          onMouseLeave={() => setHoverHint(null)}
-                          onBlur={() => setHoverHint(null)}
-                          onClick={() => {
-                            playTone('coin', sfxEnabled);
-                            setState((prev) =>
-                              prev ? performCampFeastDeterministic(prev) : prev
-                            );
-                          }}
-                          className="py-1.5 px-3 rounded-md border border-[#5c482e] bg-[#231b12] hover:border-[#c89b54] text-xs text-[#f4dfb6] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                        >
-                          <Wine className="w-3.5 h-3.5 text-[#e6c27a]" />
-                          <span>篝火分酒（-2口粮）</span>
-                        </button>
+
+                    {/* Normal Mode Pinned 2: Contextual Rest (Camp Rest at night/camp, else Short Rest) */}
+                    {preferCampRest ? (
+                      <button
+                        type="button"
+                        onMouseEnter={() =>
+                          setHoverHint('消耗 8 小时及每日口粮薪水 · 重置法术位、修车并触发营地异动')
+                        }
+                        onFocus={() =>
+                          setHoverHint('消耗 8 小时及每日口粮薪水 · 重置法术位、修车并触发营地异动')
+                        }
+                        onMouseLeave={() => setHoverHint(null)}
+                        onBlur={() => setHoverHint(null)}
+                        onClick={() => {
+                          setOpenDockGroup(null);
+                          playTone('coin', sfxEnabled);
+                          setState((prev) => (prev ? restAtCamp(prev) : prev));
+                        }}
+                        className={`py-2 px-3.5 rounded-md border text-[13px] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                          guidance?.highlightKey === 'camp_rest'
+                            ? 'border-[#d8aa60] bg-[#2a2115] hover:border-[#f4d48c] text-[#faf0d7] ring-1 ring-[#e6c27a]/45'
+                            : 'border-[#3d3645] bg-[#1a1720] hover:border-[#c89b54] text-[#e6dec8]'
+                        }`}
+                      >
+                        <Flame className="w-4 h-4 text-[#e0b86b]" />
+                        <span>扎营长休（8h）</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onMouseEnter={() =>
+                          setHoverHint('消耗 2 小时 · 不消耗口粮，全队恢复少量生命并舒缓压力')
+                        }
+                        onFocus={() =>
+                          setHoverHint('消耗 2 小时 · 不消耗口粮，全队恢复少量生命并舒缓压力')
+                        }
+                        onMouseLeave={() => setHoverHint(null)}
+                        onBlur={() => setHoverHint(null)}
+                        onClick={() => {
+                          setOpenDockGroup(null);
+                          playTone('heal', sfxEnabled);
+                          setState((prev) => (prev ? shortRestDeterministic(prev) : prev));
+                        }}
+                        className={`py-2 px-3.5 rounded-md border text-[13px] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                          guidance?.highlightKey === 'short_rest'
+                            ? 'border-[#d8aa60] bg-[#2a2115] hover:border-[#f4d48c] text-[#faf0d7] ring-1 ring-[#e6c27a]/45'
+                            : 'border-[#3d3645] bg-[#1a1720] hover:border-[#c89b54] text-[#e6dec8]'
+                        }`}
+                      >
+                        <Coffee className="w-4 h-4 text-[#c89b54]" />
+                        <span>原地短休（2h）</span>
+                      </button>
+                    )}
+
+                    {/* Normal Mode Pinned 3: First suggestedChoice */}
+                    {primarySuggestedChoice && (
+                      <button
+                        type="button"
+                        disabled={isSending || state.screen === 'GAME_OVER'}
+                        onMouseEnter={() => setHoverHint(`AI 叙事引导：${primarySuggestedChoice.intentText}`)}
+                        onFocus={() => setHoverHint(`AI 叙事引导：${primarySuggestedChoice.intentText}`)}
+                        onMouseLeave={() => setHoverHint(null)}
+                        onBlur={() => setHoverHint(null)}
+                        onClick={() => {
+                          setOpenDockGroup(null);
+                          handleSendNarrativeTurn(primarySuggestedChoice.intentText);
+                        }}
+                        className="py-2 px-3 rounded-md border border-[#3e3547] bg-[#221d2b] hover:border-[#e0b86b] disabled:opacity-45 text-[13px] text-[#e6dec8] cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        {primarySuggestedChoice.label}
+                      </button>
+                    )}
+
+                    {/* Collapsed More Actions Popover */}
+                    <div className="relative">
+                      <button
+                        type="button"
+                        aria-expanded={openDockGroup === 'more'}
+                        onClick={() => {
+                          playTone('click', sfxEnabled);
+                          setSysMenuOpen(false);
+                          setOpenDockGroup((v) => (v === 'more' ? null : 'more'));
+                        }}
+                        className="py-2 px-3 rounded-md border border-[#3d3645] bg-[#18151f] hover:border-[#c89b54] text-[13px] text-[#dcd2bd] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        <span>更多行动</span>
+                        <ChevronDown className="w-3.5 h-3.5 text-[#a59b8b]" />
+                      </button>
+                      {openDockGroup === 'more' && (
+                        <div className="absolute right-0 sm:left-0 sm:right-auto bottom-full mb-2 w-64 rounded-lg border border-[#52463a] bg-[#1a1622] shadow-2xl p-1.5 z-50 space-y-1">
+                          {preferCampRest ? (
+                            <button
+                              type="button"
+                              onMouseEnter={() =>
+                                setHoverHint('消耗 2 小时 · 不消耗口粮，全队恢复少量生命并舒缓压力')
+                              }
+                              onFocus={() =>
+                                setHoverHint('消耗 2 小时 · 不消耗口粮，全队恢复少量生命并舒缓压力')
+                              }
+                              onMouseLeave={() => setHoverHint(null)}
+                              onBlur={() => setHoverHint(null)}
+                              onClick={() => {
+                                setOpenDockGroup(null);
+                                playTone('heal', sfxEnabled);
+                                setState((prev) => (prev ? shortRestDeterministic(prev) : prev));
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-2 rounded-md hover:bg-[#272132] text-[13px] text-[#f4ecda] cursor-pointer text-left"
+                            >
+                              <Coffee className="w-4 h-4 text-[#c89b54]" />
+                              <span>原地短休（2h）</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onMouseEnter={() =>
+                                setHoverHint('消耗 8 小时及每日口粮薪水 · 重置法术位、修车并触发营地异动')
+                              }
+                              onFocus={() =>
+                                setHoverHint('消耗 8 小时及每日口粮薪水 · 重置法术位、修车并触发营地异动')
+                              }
+                              onMouseLeave={() => setHoverHint(null)}
+                              onBlur={() => setHoverHint(null)}
+                              onClick={() => {
+                                setOpenDockGroup(null);
+                                playTone('coin', sfxEnabled);
+                                setState((prev) => (prev ? restAtCamp(prev) : prev));
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-2 rounded-md hover:bg-[#272132] text-[13px] text-[#f4ecda] cursor-pointer text-left"
+                            >
+                              <Flame className="w-4 h-4 text-[#e0b86b]" />
+                              <span>扎营长休（8h）</span>
+                            </button>
+                          )}
+
+                          {campFeastAvailable && (
+                            <button
+                              type="button"
+                              onMouseEnter={() =>
+                                setHoverHint('消耗 2 份口粮 · 提振士气、降低压力并增进全体同伴信任')
+                              }
+                              onFocus={() =>
+                                setHoverHint('消耗 2 份口粮 · 提振士气、降低压力并增进全体同伴信任')
+                              }
+                              onMouseLeave={() => setHoverHint(null)}
+                              onBlur={() => setHoverHint(null)}
+                              onClick={() => {
+                                setOpenDockGroup(null);
+                                playTone('coin', sfxEnabled);
+                                setState((prev) =>
+                                  prev ? performCampFeastDeterministic(prev) : prev
+                                );
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-2 rounded-md hover:bg-[#272132] text-[13px] text-[#f4dfb6] cursor-pointer text-left"
+                            >
+                              <Wine className="w-4 h-4 text-[#e6c27a]" />
+                              <span>篝火分酒（-2口粮）</span>
+                            </button>
+                          )}
+
+                          {extraSuggestedChoices.map((ch, idx) => (
+                            <button
+                              key={`${ch.label}_${idx}`}
+                              type="button"
+                              disabled={isSending || state.screen === 'GAME_OVER'}
+                              onMouseEnter={() => setHoverHint(`AI 叙事引导：${ch.intentText}`)}
+                              onFocus={() => setHoverHint(`AI 叙事引导：${ch.intentText}`)}
+                              onMouseLeave={() => setHoverHint(null)}
+                              onBlur={() => setHoverHint(null)}
+                              onClick={() => {
+                                setOpenDockGroup(null);
+                                handleSendNarrativeTurn(ch.intentText);
+                              }}
+                              className="w-full px-3 py-2 rounded-md hover:bg-[#272132] disabled:opacity-45 text-[13px] text-[#e6dec8] cursor-pointer text-left"
+                            >
+                              {ch.label}
+                            </button>
+                          ))}
+                        </div>
                       )}
+                    </div>
                   </>
                 )}
-
-                {state.suggestedChoices.map((ch, idx) => (
-                  <button
-                    key={`${ch.label}_${idx}`}
-                    type="button"
-                    disabled={isSending || state.screen === 'GAME_OVER'}
-                    onMouseEnter={() => setHoverHint(`AI 叙事引导：${ch.intentText}`)}
-                    onFocus={() => setHoverHint(`AI 叙事引导：${ch.intentText}`)}
-                    onMouseLeave={() => setHoverHint(null)}
-                    onBlur={() => setHoverHint(null)}
-                    onClick={() => handleSendNarrativeTurn(ch.intentText)}
-                    className="py-1.5 px-3 rounded-md border border-[#3e3547] bg-[#221d2b] hover:border-[#e0b86b] disabled:opacity-45 text-xs text-[#e6dec8] cursor-pointer whitespace-nowrap transition-colors"
-                  >
-                    {ch.label}
-                  </button>
-                ))}
               </div>
 
               <form
@@ -1395,17 +1587,17 @@ export default function App() {
                   onChange={(e) => setInputText(e.target.value)}
                   placeholder={
                     geminiReady === false
-                      ? '未配置 GEMINI_API_KEY（可继续使用上方 0 Token 探索、战斗与经营按钮）'
+                      ? '自由叙事未开启（上方探索、战斗与经营按钮均可直接游玩）'
                       : '输入自由行动、@同伴试探，或向可议和敌人开价买路...'
                   }
-                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-md bg-[#131019] border border-[#453b4e] text-sm text-[#faf3e2] placeholder:text-[#968c7d] focus:outline-none focus:border-[#e0b86b]"
+                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-md bg-[#131019] border border-[#453b4e] text-[15px] text-[#faf3e2] placeholder:text-[#9e9384] focus:outline-none focus:border-[#e0b86b]"
                 />
                 <button
                   type="submit"
                   disabled={isSending || !inputText.trim() || state.screen === 'GAME_OVER'}
-                  className="py-2.5 px-4 rounded-md bg-[#d4a456] hover:bg-[#e4b668] disabled:opacity-40 text-[#141118] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  className="py-2.5 px-4 rounded-md bg-[#d4a456] hover:bg-[#e4b668] disabled:opacity-40 text-[#141118] text-[13.5px] font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <Send className="w-3.5 h-3.5" />
+                  <Send className="w-4 h-4" />
                   <span>执行</span>
                 </button>
               </form>
@@ -1414,7 +1606,7 @@ export default function App() {
         </main>
 
         {/* Desktop Tactical Drawer */}
-        <div className="hidden lg:block w-[370px] xl:w-[400px] shrink-0 h-full">
+        <div className="hidden lg:block w-[396px] xl:w-[416px] shrink-0 h-full">
           <Suspense
             fallback={
               <div className="h-full bg-[#121014] border-l border-[#2a252c] flex items-center justify-center text-xs font-data text-[#8d8374]">
@@ -1425,6 +1617,8 @@ export default function App() {
             <TacticalDrawer
               state={state}
               activeTab={activeTab}
+              controlledAtlasNodeId={externalAtlasNodeId}
+              relicFocusNonce={relicFocusNonce}
               onTabChange={(t) => {
                 playTone('click', sfxEnabled);
                 setActiveTab(t);
@@ -1501,7 +1695,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(false)}
-                  className="py-1 px-2.5 rounded border border-[#38313b] text-xs text-[#e6dec8] cursor-pointer"
+                  className="py-1.5 px-3 rounded border border-[#38313b] text-xs text-[#e6dec8] cursor-pointer"
                 >
                   关闭
                 </button>
@@ -1517,6 +1711,8 @@ export default function App() {
                   <TacticalDrawer
                     state={state}
                     activeTab={activeTab}
+                    controlledAtlasNodeId={externalAtlasNodeId}
+                    relicFocusNonce={relicFocusNonce}
                     onTabChange={(t) => {
                       playTone('click', sfxEnabled);
                       setActiveTab(t);
@@ -1608,14 +1804,14 @@ export default function App() {
                 <div className="absolute inset-0 bg-gradient-to-t from-[#120f14] via-[#120f14]/25 to-transparent" />
                 <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between gap-4">
                   <div>
-                    <div className="text-[11px] font-data text-[#c89b54] tracking-wider">
+                    <div className="text-xs font-data text-[#c89b54] tracking-wider">
                       车队拔营迁徙 · 行军 {travelTransition.hours} 小时
                     </div>
                     <div className="mt-1 font-display text-xl md:text-2xl font-bold text-[#f4ecda]">
                       {travelTransition.fromName} → {travelTransition.toName}
                     </div>
                   </div>
-                  <span className="text-[11px] text-[#a59b8b] whitespace-nowrap">
+                  <span className="text-xs text-[#a59b8b] whitespace-nowrap">
                     点击跳过
                   </span>
                 </div>
@@ -1702,10 +1898,10 @@ export default function App() {
           <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-6">
             <div className="max-w-md w-full p-6 rounded-lg bg-[#151317] border border-[#6e3539] space-y-4 animate-modal-pop">
               <div className="font-display text-2xl font-bold text-[#e07670]">行会覆灭</div>
-              <p className="text-sm text-[#e6dec8] leading-relaxed">
+              <p className="text-[15px] text-[#e6dec8] leading-relaxed">
                 {state.gameOverReason || '你在碎疆走廊走到了尽头。'}
               </p>
-              <div className="text-xs font-data text-[#9e9484]">
+              <div className="text-[13px] font-data text-[#b8ae9c]">
                 存活至第 {state.day} 天 · 击溃 {state.killsCount} 批强敌 · 最终钱袋{' '}
                 {state.caravan.gold} 第纳尔
               </div>

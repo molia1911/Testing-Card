@@ -292,7 +292,7 @@ export function CaravanSchematicSvg({
 
   return (
     <div className="rounded-lg border border-[#2a252c] bg-[#100e13] p-3">
-      <div className="flex items-center justify-between text-[11px] text-[#a59b8b] mb-2">
+      <div className="flex items-center justify-between text-xs text-[#b8ae9c] mb-2">
         <span>三驾武装行会车队纵列</span>
         <span className="font-data" style={{ color: hullColor }}>
           总耐久 {hull}/{maxHull} ({hullPct}%)
@@ -307,7 +307,7 @@ export function CaravanSchematicSvg({
           <rect x="0" y="10" width="76" height="26" rx="2" fill="#1c181f" stroke="#4a403a" strokeWidth="1.2" />
           <path d="M6 10 L14 2 L62 2 L70 10" fill="#251d1a" stroke="#634836" strokeWidth="1" />
           {forgeLevel >= 2 && <circle cx="38" cy="22" r="5" fill="#d97441" opacity="0.75" />}
-          <text x="38" y="26" textAnchor="middle" fill="#e6dec8" fontSize="8">
+          <text x="38" y="26" textAnchor="middle" fill="#e6dec8" fontSize="9">
             铁匠炉 Lv.{forgeLevel}
           </text>
           <circle cx="16" cy="40" r="6.5" fill="#110f13" stroke={hullColor} strokeWidth="1.4" />
@@ -317,7 +317,7 @@ export function CaravanSchematicSvg({
         <g transform="translate(112, 12)">
           <path d="M2 28 L2 14 Q40 -2 78 14 L78 28 Z" fill="#1d1b22" stroke="#4a4252" strokeWidth="1.2" />
           <rect x="2" y="28" width="76" height="10" rx="1" fill="#17141a" stroke="#413946" strokeWidth="1" />
-          <text x="40" y="24" textAnchor="middle" fill="#dcd2bd" fontSize="8">
+          <text x="40" y="24" textAnchor="middle" fill="#dcd2bd" fontSize="9">
             医疗篷 Lv.{infirmaryLevel}
           </text>
           <circle cx="18" cy="42" r="6.5" fill="#110f13" stroke={hullColor} strokeWidth="1.4" />
@@ -327,7 +327,7 @@ export function CaravanSchematicSvg({
         <g transform="translate(210, 8)">
           <rect x="0" y="8" width="78" height="32" rx="3" fill="#221d1a" stroke="#c89b54" strokeWidth="1.3" />
           <line x1="0" y1="20" x2="78" y2="20" stroke="#5e4b30" strokeWidth="1" />
-          <text x="39" y="30" textAnchor="middle" fill="#f4ecda" fontSize="8.5" fontWeight="600">
+          <text x="39" y="30" textAnchor="middle" fill="#f4ecda" fontSize="9.5" fontWeight="600">
             主帅厢车 Lv.{wagonsLevel}
           </text>
           <circle cx="16" cy="44" r="7" fill="#110f13" stroke="#c89b54" strokeWidth="1.6" />
@@ -551,8 +551,8 @@ export function StatGaugeBar({
 
   return (
     <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
-      <div className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="text-[#bfb4a2] truncate">{label}</span>
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-[#c7bba7] truncate">{label}</span>
         <span className="font-data whitespace-nowrap" style={{ color: palette.text }}>
           {value}/{max}
           {statusText ? ` · ${statusText}` : ''}
@@ -587,7 +587,7 @@ export function RadialVitalDial({
   label,
   sublabel,
   tone = 'brass',
-  size = 64,
+  size = 68,
 }: {
   value: number;
   max: number;
@@ -628,15 +628,15 @@ export function RadialVitalDial({
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="font-data text-xs font-semibold text-[#f8f1e0] leading-none">
+          <span className="font-data text-[13px] font-semibold text-[#f8f1e0] leading-none">
             {value}
           </span>
-          <span className="font-data text-[9px] text-[#afa492] leading-none mt-0.5">/{max}</span>
+          <span className="font-data text-[11px] text-[#afa492] leading-none mt-0.5">/{max}</span>
         </div>
       </div>
-      <div className="text-[11px] font-medium text-[#e6dcc8] leading-tight">{label}</div>
+      <div className="text-xs font-medium text-[#e6dcc8] leading-tight">{label}</div>
       {sublabel && (
-        <div className="text-[10px] font-data leading-tight" style={{ color: palette.text }}>
+        <div className="text-xs font-data leading-tight" style={{ color: palette.text }}>
           {sublabel}
         </div>
       )}
@@ -656,7 +656,7 @@ export function AttributePipSeal({
   const clamped = Math.max(0, Math.min(max, value));
   return (
     <div className="p-2 rounded bg-[#1a1622] border border-[#393042] flex items-center justify-between gap-2">
-      <span className="text-[11px] text-[#cfc5b0]">{label}</span>
+      <span className="text-xs text-[#d6ccb8]">{label}</span>
       <div className="flex items-center gap-1.5">
         <span className="flex items-center gap-0.5" aria-hidden="true">
           {Array.from({ length: max }).map((_, idx) => (
@@ -670,7 +670,7 @@ export function AttributePipSeal({
             />
           ))}
         </span>
-        <span className="font-data text-xs font-semibold text-[#f0cb7f]">+{value}</span>
+        <span className="font-data text-[13px] font-semibold text-[#f0cb7f]">+{value}</span>
       </div>
     </div>
   );

@@ -124,7 +124,7 @@ export function CompanionDossierModal({
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-[#382f3f] bg-[#15121c] flex items-center justify-between gap-4 shrink-0">
           <div className="min-w-0">
-            <div className="text-[11px] font-data text-[#e0b86b] truncate">
+            <div className="text-xs font-data text-[#e0b86b] truncate">
               人物档案 · {companion.factionTag} · {ideal.label}
             </div>
             <h2 className="font-display text-lg md:text-xl font-bold text-[#faf3e2] truncate">
@@ -135,7 +135,7 @@ export function CompanionDossierModal({
             type="button"
             onClick={onClose}
             aria-label="关闭档案"
-            className="p-1.5 rounded border border-[#4a3f4f] bg-[#231d2c] text-[#cfc5b0] hover:text-[#faf3e2] hover:border-[#e0b86b] cursor-pointer shrink-0"
+            className="p-2 rounded border border-[#4a3f4f] bg-[#231d2c] text-[#cfc5b0] hover:text-[#faf3e2] hover:border-[#e0b86b] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -155,7 +155,7 @@ export function CompanionDossierModal({
                 />
                 <BrassCornerFiligree />
                 <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-[#120f17]/90 via-[#120f17]/60 to-transparent">
-                  <div className="flex items-center justify-between text-[11px] font-data">
+                  <div className="flex items-center justify-between text-xs font-data">
                     <span className="text-[#f0cb7f]">{companion.role}</span>
                     <span
                       className={
@@ -179,25 +179,25 @@ export function CompanionDossierModal({
               </div>
 
               <div className="p-3 rounded-md bg-[#211c2a] border border-[#3d3447] space-y-2 text-xs">
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex items-center justify-between text-xs">
                   <span className="text-[#b5aa98]">行会日薪</span>
                   <span className="font-data text-[#f0cb7f] flex items-center gap-1">
-                    <Coins className="w-3 h-3" />
+                    <Coins className="w-3.5 h-3.5" />
                     <span>{companion.dailyWage} 第纳尔/日</span>
                   </span>
                 </div>
                 <div className="pt-2 border-t border-[#322b3b]">
-                  <div className="text-[11px] font-semibold text-[#e6dcc8]">{ideal.label}</div>
-                  <p className="mt-0.5 text-[11px] text-[#afa492] leading-relaxed">{ideal.hint}</p>
+                  <div className="text-xs font-semibold text-[#e6dcc8]">{ideal.label}</div>
+                  <p className="mt-1 text-xs text-[#afa492] leading-relaxed">{ideal.hint}</p>
                 </div>
               </div>
 
               <div className="p-3 rounded-md bg-[#231e2c] border border-[#524334] space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f0cb7f]">
+                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#f0cb7f]">
                   <Swords className="w-3.5 h-3.5" />
                   <span>拿手战技 · {sigSkill.name}</span>
                 </div>
-                <p className="text-[11px] text-[#dfd5be] leading-relaxed">{sigSkill.desc}</p>
+                <p className="text-xs text-[#dfd5be] leading-relaxed">{sigSkill.desc}</p>
               </div>
 
               {!deadOrGone && isPresent && (
@@ -207,9 +207,9 @@ export function CompanionDossierModal({
                     onClose();
                     onFocusChat();
                   }}
-                  className="w-full py-2.5 px-4 rounded-md bg-[#d4a456] hover:bg-[#e4b668] text-[#141118] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="w-full py-2.5 px-4 rounded-md bg-[#d4a456] hover:bg-[#e4b668] text-[#141118] text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
-                  <MessageSquare className="w-3.5 h-3.5" />
+                  <MessageSquare className="w-4 h-4" />
                   <span>当面试探 / 私聊</span>
                 </button>
               )}
@@ -217,8 +217,8 @@ export function CompanionDossierModal({
 
             {/* Right Column: Telemetry Dials, Care, Assignment & Secret Dossier */}
             <div className="space-y-4 min-w-0">
-              <div className="p-3.5 rounded-md bg-[#211c2a] border border-[#3d3447]">
-                <p className="font-chronicle text-[13px] text-[#ebe2ce] leading-relaxed">
+              <div className="p-4 rounded-md bg-[#211c2a] border border-[#3d3447]">
+                <p className="font-chronicle text-[15px] text-[#ebe2ce] leading-[1.68]">
                   {companion.personaPrompt}
                 </p>
               </div>
@@ -301,21 +301,21 @@ export function CompanionDossierModal({
 
                   {/* Quick Field Care with Item Art */}
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#d7ccb8]">营地战地照料（0 Token）</span>
-                      <span className="text-[11px] font-data text-[#8e8475]">直接调拨行囊物资</span>
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="font-semibold text-[#d7ccb8]">营地战地照料</span>
+                      <span className="text-xs font-data text-[#8e8475]">直接调拨行囊物资</span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
                         type="button"
                         disabled={bandageQty <= 0 || companion.hp >= companion.maxHp}
                         onClick={() => onUseItem('bandage')}
-                        className="p-2 rounded border border-[#493e32] bg-[#1b1715] hover:border-[#c89b54] disabled:opacity-40 text-left flex items-center gap-2.5 cursor-pointer"
+                        className="p-2.5 rounded border border-[#493e32] bg-[#1b1715] hover:border-[#c89b54] disabled:opacity-40 text-left flex items-center gap-2.5 cursor-pointer"
                       >
                         <ItemArtPlate itemId="bandage" name="止血亚麻绷带" size="sm" category="medical" />
                         <div className="min-w-0">
-                          <div className="text-xs text-[#f0e7d5] truncate">包扎绷带 · 余 {bandageQty}</div>
-                          <div className="text-[10px] font-data text-[#7db388]">+14 HP · 清轻伤</div>
+                          <div className="text-[13px] text-[#f0e7d5] truncate">包扎绷带 · 余 {bandageQty}</div>
+                          <div className="text-xs font-data text-[#7db388]">+14 HP · 清轻伤</div>
                         </div>
                       </button>
 
@@ -323,7 +323,7 @@ export function CompanionDossierModal({
                         type="button"
                         disabled={herbQty <= 0}
                         onClick={() => onUseItem('herb_poultice')}
-                        className="p-2 rounded border border-[#493e32] bg-[#1b1715] hover:border-[#c89b54] disabled:opacity-40 text-left flex items-center gap-2.5 cursor-pointer"
+                        className="p-2.5 rounded border border-[#493e32] bg-[#1b1715] hover:border-[#c89b54] disabled:opacity-40 text-left flex items-center gap-2.5 cursor-pointer"
                       >
                         <ItemArtPlate
                           itemId="herb_poultice"
@@ -332,8 +332,8 @@ export function CompanionDossierModal({
                           category="medical"
                         />
                         <div className="min-w-0">
-                          <div className="text-xs text-[#f0e7d5] truncate">敷苦艾膏 · 余 {herbQty}</div>
-                          <div className="text-[10px] font-data text-[#c89b54]">-18 压力 · 治感染</div>
+                          <div className="text-[13px] text-[#f0e7d5] truncate">敷苦艾膏 · 余 {herbQty}</div>
+                          <div className="text-xs font-data text-[#c89b54]">-18 压力 · 治感染</div>
                         </div>
                       </button>
 
@@ -344,7 +344,7 @@ export function CompanionDossierModal({
                             incenseQty <= 0 || companion.spellSlots >= companion.maxSpellSlots
                           }
                           onClick={() => onUseItem('incense')}
-                          className="p-2 rounded border border-[#455c78] bg-[#141c26] hover:border-[#8ab2d4] disabled:opacity-40 text-left flex items-center gap-2.5 cursor-pointer"
+                          className="p-2.5 rounded border border-[#455c78] bg-[#141c26] hover:border-[#8ab2d4] disabled:opacity-40 text-left flex items-center gap-2.5 cursor-pointer"
                         >
                           <ItemArtPlate
                             itemId="incense"
@@ -353,10 +353,10 @@ export function CompanionDossierModal({
                             category="tactical"
                           />
                           <div className="min-w-0">
-                            <div className="text-xs text-[#d7e6f5] truncate">
+                            <div className="text-[13px] text-[#d7e6f5] truncate">
                               祈祷熏香 · 余 {incenseQty}
                             </div>
-                            <div className="text-[10px] font-data text-[#8ab2d4]">恢复 +1 环法术位</div>
+                            <div className="text-xs font-data text-[#8ab2d4]">恢复 +1 环法术位</div>
                           </div>
                         </button>
                       )}
@@ -366,7 +366,7 @@ export function CompanionDossierModal({
                           type="button"
                           disabled={boltsQty <= 0 || companion.ammo >= companion.maxAmmo}
                           onClick={() => onUseItem('silver_bolts')}
-                          className="p-2 rounded border border-[#4a6350] bg-[#131d16] hover:border-[#7db388] disabled:opacity-40 text-left flex items-center gap-2.5 cursor-pointer"
+                          className="p-2.5 rounded border border-[#4a6350] bg-[#131d16] hover:border-[#7db388] disabled:opacity-40 text-left flex items-center gap-2.5 cursor-pointer"
                         >
                           <ItemArtPlate
                             itemId="silver_bolts"
@@ -375,10 +375,10 @@ export function CompanionDossierModal({
                             category="tactical"
                           />
                           <div className="min-w-0">
-                            <div className="text-xs text-[#d6ebd9] truncate">
+                            <div className="text-[13px] text-[#d6ebd9] truncate">
                               补镀银矢 · 余 {boltsQty}
                             </div>
-                            <div className="text-[10px] font-data text-[#7db388]">+4 枚银弩矢</div>
+                            <div className="text-xs font-data text-[#7db388]">+4 枚银弩矢</div>
                           </div>
                         </button>
                       )}
@@ -387,7 +387,7 @@ export function CompanionDossierModal({
 
                   {/* Assignment */}
                   <div className="space-y-2">
-                    <div className="text-xs font-semibold text-[#d7ccb8]">排班分工</div>
+                    <div className="text-[13px] font-semibold text-[#d7ccb8]">排班分工</div>
                     <div className="grid grid-cols-5 gap-1.5">
                       {ASSIGNMENTS.map((a) => (
                         <button
@@ -395,14 +395,14 @@ export function CompanionDossierModal({
                           type="button"
                           title={a.desc}
                           onClick={() => onAssign(a.id)}
-                          className={`py-2 px-1 rounded border transition-colors cursor-pointer text-center ${
+                          className={`py-2 px-1.5 rounded border transition-colors cursor-pointer text-center ${
                             companion.assignment === a.id
                               ? 'bg-[#c89b54]/20 border-[#c89b54] text-[#f4ecda]'
                               : 'bg-[#100e13] border-[#2c272f] text-[#8e8475] hover:text-[#e6dec8]'
                           }`}
                         >
-                          <div className="text-xs font-medium">{a.label}</div>
-                          <div className="text-[9px] text-[#8d8374] truncate mt-0.5 hidden sm:block">
+                          <div className="text-[13px] font-medium">{a.label}</div>
+                          <div className="text-[11px] text-[#9b9181] truncate mt-0.5 hidden sm:block">
                             {a.desc}
                           </div>
                         </button>
@@ -421,7 +421,7 @@ export function CompanionDossierModal({
                   return (
                     <div
                       key={sec.tier}
-                      className={`p-3 rounded border text-xs ${
+                      className={`p-3.5 rounded border text-[13px] ${
                         unlocked
                           ? 'bg-[#18151b] border-[#4d3f2e] text-[#e6dec8]'
                           : 'bg-[#100e13] border-[#221e26] text-[#73695c]'
@@ -439,21 +439,21 @@ export function CompanionDossierModal({
                           </span>
                         </span>
                         {!unlocked ? (
-                          <span className="font-data text-[11px]">
+                          <span className="font-data text-xs">
                             第 {sec.minDay} 天 · 信任 ≥ {sec.minTrust}
                             {day >= sec.minDay && companion.trust >= sec.minTrust
                               ? '（即将揭晓）'
                               : ''}
                           </span>
                         ) : (
-                          <span className="font-data text-[10px] text-[#c89b54] flex items-center gap-1">
-                            <Sparkles className="w-3 h-3" />
+                          <span className="font-data text-xs text-[#c89b54] flex items-center gap-1">
+                            <Sparkles className="w-3.5 h-3.5" />
                             <span>已解封</span>
                           </span>
                         )}
                       </div>
                       {unlocked && (
-                        <p className="mt-1.5 text-[#cfc5b0] leading-relaxed">{sec.text}</p>
+                        <p className="mt-1.5 text-[13.5px] text-[#cfc5b0] leading-[1.65]">{sec.text}</p>
                       )}
                     </div>
                   );

@@ -408,9 +408,9 @@ export function CaravanCompact25DCard({
           <button
             type="button"
             onClick={() => onExpand('overview')}
-            className="w-full py-1.5 px-3 rounded border border-[#3a323c] bg-[#18151b] hover:border-[#c89b54] text-xs text-[#e6c27a] cursor-pointer whitespace-nowrap"
+            className="w-full py-2 px-3 rounded border border-[#3a323c] bg-[#18151b] hover:border-[#c89b54] text-[13px] text-[#e6c27a] cursor-pointer whitespace-nowrap"
           >
-            打开车队绘卷检视
+            放大绘卷
           </button>
         )}
       </div>
@@ -421,12 +421,12 @@ export function CaravanCompact25DCard({
     <div className="relative rounded-lg border border-[#59493a] bg-[#1a1622] overflow-hidden shadow-md">
       <BrassCornerFiligree />
 
-      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#342c3b] bg-[#201b29]">
+      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[#342c3b] bg-[#201b29]">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold text-[#f4ecda] truncate">
+          <div className="text-[13px] font-semibold text-[#f4ecda] truncate">
             2.5D 车队绘卷 · {nodeName}
           </div>
-          <div className="text-[10px] font-data mt-0.5" style={{ color: hullColor }}>
+          <div className="text-xs font-data mt-0.5" style={{ color: hullColor }}>
             总耐久 {hull}/{maxHull} ({hullPct}%)
           </div>
         </div>
@@ -434,10 +434,10 @@ export function CaravanCompact25DCard({
           <button
             type="button"
             onClick={() => onExpand('overview')}
-            className="flex items-center gap-1 py-1 px-2 rounded border border-[#6e5638] bg-[#29211a] hover:border-[#f0cb7f] text-[11px] text-[#f0cb7f] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            className="flex items-center gap-1 py-1.5 px-2.5 rounded border border-[#6e5638] bg-[#29211a] hover:border-[#f0cb7f] text-[13px] text-[#f0cb7f] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
-            <Maximize2 className="w-3 h-3" />
-            <span>全屏检视</span>
+            <Maximize2 className="w-3.5 h-3.5" />
+            <span>放大绘卷</span>
           </button>
         )}
       </div>
@@ -512,7 +512,7 @@ export function CaravanCompact25DCard({
                 onClick={() => onExpand?.(pin.id)}
                 title={`检视${pin.label}细节 · Lv.${lvl}`}
                 style={{ left: pin.x, top: pin.y }}
-                className="group -translate-x-1/2 -translate-y-1/2 absolute flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1b1620]/90 border border-[#8a6d43] hover:border-[#f4d68c] hover:bg-[#2a211a] text-[10px] font-data text-[#f8f0dc] cursor-pointer shadow-md transition-colors whitespace-nowrap"
+                className="group -translate-x-1/2 -translate-y-1/2 absolute flex items-center gap-1 px-2 py-0.5 rounded bg-[#1b1620]/92 border border-[#8a6d43] hover:border-[#f4d68c] hover:bg-[#2a211a] text-xs font-data text-[#f8f0dc] cursor-pointer shadow-md transition-colors whitespace-nowrap"
               >
                 <span className="w-1.5 h-1.5 rotate-45 bg-[#f0cb7f] shrink-0" />
                 <span>
@@ -524,9 +524,9 @@ export function CaravanCompact25DCard({
         </div>
       </div>
 
-      <div className="px-3 py-1.5 bg-[#1c1824] border-t border-[#322a3a] flex items-center justify-between text-[10px] font-data text-[#b8ae9c]">
+      <div className="px-3.5 py-2 bg-[#1c1824] border-t border-[#322a3a] flex items-center justify-between text-xs font-data text-[#b8ae9c]">
         <span>铁炉 Lv.{forgeLevel} · 医疗 Lv.{infirmaryLevel} · 主帅 Lv.{wagonsLevel}</span>
-        <span className="text-[#e0b86b]">点击车厢标牌检视特写</span>
+        <span className="text-[#e0b86b]">点车厢标牌看特写</span>
       </div>
     </div>
   );
@@ -656,10 +656,10 @@ export function CaravanDiorama25DModal({
             />
           )}
           <div className="min-w-0">
-            <div className="font-display text-sm md:text-base font-bold text-[#f4ecda] truncate">
+            <div className="font-display text-base md:text-lg font-bold text-[#f4ecda] truncate">
               灰轮行会 · {meta.label} 2.5D 绘卷沙盘
             </div>
-            <div className="text-[11px] font-data text-[#9e9484] truncate">
+            <div className="text-xs font-data text-[#9e9484] truncate">
               驻扎于 {nodeName} · {weather} ·{' '}
               <span style={{ color: hullColor }}>
                 耐久 {hull}/{maxHull} ({hullPct}%)
@@ -673,7 +673,7 @@ export function CaravanDiorama25DModal({
             <button
               type="button"
               onClick={() => setFocus('overview')}
-              className="py-1.5 px-3 rounded-md border border-[#4b3e2e] bg-[#1c1713] hover:border-[#c89b54] text-xs text-[#e6c27a] cursor-pointer whitespace-nowrap transition-colors"
+              className="py-2 px-3.5 rounded-md border border-[#4b3e2e] bg-[#1c1713] hover:border-[#c89b54] text-[13px] text-[#e6c27a] cursor-pointer whitespace-nowrap transition-colors"
             >
               返回全列编队
             </button>
@@ -681,7 +681,7 @@ export function CaravanDiorama25DModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex items-center gap-1.5 py-1.5 px-3 rounded-md border border-[#3d343d] bg-[#16131a] hover:border-[#c89b54] text-xs text-[#e6dec8] cursor-pointer whitespace-nowrap transition-colors"
+            className="flex items-center gap-1.5 py-2 px-3.5 rounded-md border border-[#3d343d] bg-[#16131a] hover:border-[#c89b54] text-[13px] text-[#e6dec8] cursor-pointer whitespace-nowrap transition-colors"
           >
             <X className="w-4 h-4" />
             <span>返回编年史</span>

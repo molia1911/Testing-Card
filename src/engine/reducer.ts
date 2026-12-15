@@ -1848,7 +1848,7 @@ export function sendRavenDeterministic(prev: GameState, companionId: string, tex
   pushChronicle(state, {
     kind: 'system_receipt',
     text: isBusy
-      ? `渡鸦扣押（0 Token）：【${c.name}】当前外出探险或状态受阻，信笺暂存未读，待其安全归位后放行。`
+      ? `渡鸦扣押：【${c.name}】当前外出探险或状态受阻，信笺暂存未读，待其安全归位后放行。`
       : `渡鸦送达：【${c.name}】已收到传讯并回信。`,
   });
   return state;

@@ -337,7 +337,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
 export function createInitialInventory(extra: Record<string, number>): InventoryItem[] {
   const base: InventoryItem[] = [
     { id: 'torch', name: '松脂火把', category: 'supply', qty: 4, price: 8, desc: '下矿坑与夜行探索必备，照亮暗处避免盲区惩罚。' },
-    { id: 'bandage', name: '止血亚麻绷带', category: 'medical', qty: 3, price: 14, desc: '0 Token 立即治疗 14 点 HP 并清除轻度流血伤势。' },
+    { id: 'bandage', name: '止血亚麻绷带', category: 'medical', qty: 3, price: 14, desc: '立即治疗 14 点 HP 并清除轻度流血伤势。' },
     { id: 'herb_poultice', name: '安神苦艾膏', category: 'medical', qty: 2, price: 22, desc: '缓和 -18 压力值并清理伤口感染，防崩溃必备。' },
     { id: 'fire_oil', name: '封蜡火油瓶', category: 'tactical', qty: 2, price: 24, desc: '战斗中直接投掷造成灼烧并压制敌方特性；也可用于即兴奇谋。' },
     { id: 'smoke_powder', name: '致盲石灰粉', category: 'tactical', qty: 1, price: 18, desc: '战斗中直接压制敌阵视野或确保突围安全撤退。' },

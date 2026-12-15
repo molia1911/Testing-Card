@@ -35,6 +35,374 @@ export const PLUGIN_VIEW_JS = `
       return (world && world.origins) || [];
     }
 
+    function getCombatActionGroupsClient(st, present, combatSynergyIds, invMap) {
+      var enc = st && st.activeEncounter;
+      var weakness = enc ? enc.weaknessTag : '';
+      var fireOilQty = invMap.fire_oil || 0;
+      var smokeQty = invMap.smoke_powder || 0;
+      var scrollQty = invMap.scroll_fireball || 0;
+
+      var aldricPres = present.find(function (c) { return c.id === 'aldric'; });
+      var kaelPres = present.find(function (c) { return c.id === 'kael' && c.ammo > 0; });
+      var miraPres = present.find(function (c) { return c.id === 'mira'; });
+      var baronPres = present.find(function (c) { return c.id === 'baron'; });
+      var anyCaster = present.find(function (c) { return (c.maxSpellSlots || 0) > 0; });
+      var readyCaster = present.find(function (c) { return c.spellSlots > 0; });
+      var vesperaReady = present.find(function (c) { return c.id === 'vespera' && c.spellSlots > 0; });
+
+      var hasShieldAlch = combatSynergyIds.indexOf('shield_and_alchemist') >= 0 && Boolean(vesperaReady);
+      var hasForgeSilver = combatSynergyIds.indexOf('forge_and_silver') >= 0 && Boolean(kaelPres);
+      var hasVigilSpade = combatSynergyIds.indexOf('vigil_and_spade') >= 0;
+
+      var criticallyHurt = (st.playerStats && st.playerStats.hp <= st.playerStats.maxHp * 0.4) ||
+        present.some(function (c) { return c.hp <= c.maxHp * 0.4; });
+
+      var strike = {
+        action: 'strike',
+        label: '协同强攻（2d6武力）',
+        hint: '2d6 武力协同强攻 · 命中造成 6~11 点伤害；大成功可顺势压制敌人',
+        btnCls: 'ac-btn-danger',
+        sfx: 'sword',
+        isWeaknessCounter: false
+      };
+
+      var companionSkills = [];
+      if (aldricPres) {
+        companionSkills.push({
+          action: 'shield_wall',
+          label: '🛡 奥德里克·重盾护阵',
+          hint: '奥德里克架起塔盾 · 本回合获得守备减伤并压制敌方攻势',
+          btnCls: 'ac-btn-gold',
+          sfx: 'click',
+          isWeaknessCounter: false
+        });
+      }
+      if (kaelPres) {
+        companionSkills.push({
+          action: 'snipe',
+          label: '🎯 凯尔·冷箭狙杀（矢 ' + kaelPres.ammo + '）',
+          hint: '消耗 1 枚镀银弩矢 · 高精度远程穿透打击（克制怕银弱点目标）',
+          btnCls: 'ac-btn-emerald',
+          sfx: 'sword',
+          isWeaknessCounter: weakness === 'silver_bolts'
+        });
+      }
+      if (miraPres) {
+        companionSkills.push({
+          action: 'anvil_smash',
+          label: '🔨 米拉·铁锤破甲',
+          hint: '米拉挥动重锻锤猛击 · 震碎护甲并强制压制敌方一回合',
+          btnCls: '',
+          btnStyle: { borderColor: '#69483b', background: '#241814', color: '#f4dec8' },
+          sfx: 'sword',
+          isWeaknessCounter: false
+        });
+      }
+      if (baronPres) {
+        companionSkills.push({
+          action: 'shovel_rend',
+          label: '巴隆·铁锹破防',
+          hint: '巴隆掘墓铁锹重劈 · 专攻尸鬼与不死族关节要害',
+          btnCls: '',
+          btnStyle: { borderColor: '#524942', background: '#1d1a17', color: '#e8dfd2' },
+          sfx: 'sword',
+          isWeaknessCounter: false
+        });
+      }
+      if (anyCaster) {
+        companionSkills.push({
+          action: 'cantrip',
+          label: anyCaster.name + '·0环戏法',
+          hint: '0 环戏法不消耗法术位 · 稳定造成轻度奥术/圣光伤害',
+          btnCls: 'ac-btn-azure',
+          sfx: 'spell',
+          isWeaknessCounter: weakness === 'spell' && !readyCaster
+        });
+      }
+      if (readyCaster) {
+        companionSkills.push({
+          action: 'spell',
+          label: '✦ 1环曳光圣击（位 ' + readyCaster.spellSlots + '）',
+          hint: '消耗 1 个 1 环法术位 · 爆发奥术/圣火重创并克制灵体目标',
+          btnCls: 'ac-btn-azure',
+          sfx: 'spell',
+          isWeaknessCounter: weakness === 'spell'
+        });
+        companionSkills.push({
+          action: 'spell_heal',
+          label: '💚 1环疗伤真言',
+          hint: '消耗 1 个 1 环法术位 · 立即治疗主角与重伤同伴',
+          btnCls: 'ac-btn-emerald',
+          sfx: 'heal',
+          isWeaknessCounter: false,
+          isEmergency: criticallyHurt
+        });
+      }
+
+      var combosAndItems = [];
+      if (hasShieldAlch) {
+        combosAndItems.push({
+          action: 'combo_shield_alchemist',
+          label: '✦ 合击·盾护淬火',
+          hint: '合击·盾护淬火：消耗维斯佩拉 1 法术位，造成 16+学识 高额伤害并同时护阵+压制+士气 +4',
+          btnCls: 'ac-btn-gold',
+          sfx: 'spell',
+          isWeaknessCounter: weakness === 'spell'
+        });
+      }
+      if (hasForgeSilver) {
+        combosAndItems.push({
+          action: 'combo_forge_silver',
+          label: '🎯 合击·破甲穿心矢',
+          hint: '合击·破甲穿心矢：消耗 1 枚弩矢，米拉震开甲胄配合凯尔穿透点射造成 18+武力 伤害并压制',
+          btnCls: 'ac-btn-emerald',
+          sfx: 'sword',
+          isWeaknessCounter: weakness === 'silver_bolts'
+        });
+      }
+      if (hasVigilSpade) {
+        combosAndItems.push({
+          action: 'combo_vigil_spade',
+          label: '💚 合击·安魂净葬',
+          hint: '合击·安魂净葬（0消耗）：瑟拉与巴隆夹击敌阵，同时在场全员回血 +6、压力 -5',
+          btnCls: 'ac-btn-azure',
+          sfx: 'heal',
+          isWeaknessCounter: false
+        });
+      }
+      if (scrollQty > 0) {
+        combosAndItems.push({
+          action: 'scroll_fireball',
+          label: '火球术残卷（×' + scrollQty + '）',
+          hint: '焚毁 1 张火球术残卷 · 造成巨额烈焰范围伤害并压制首领',
+          btnCls: '',
+          btnStyle: { borderColor: '#9e532b', background: '#2e180e', color: '#fce0c7' },
+          sfx: 'scroll',
+          isWeaknessCounter: weakness === 'fire_oil',
+          itemIconId: 'scroll_fireball',
+          itemName: '火球术残卷'
+        });
+      }
+      if (fireOilQty > 0) {
+        combosAndItems.push({
+          action: 'fire_oil',
+          label: '投掷火油（×' + fireOilQty + '）',
+          hint: '消耗 1 瓶火油 · 灼烧敌人并触发畏火弱点双倍压制',
+          btnCls: '',
+          btnStyle: { borderColor: '#6e4a2b', background: '#261a12', color: '#f4dfb6' },
+          sfx: 'scroll',
+          isWeaknessCounter: weakness === 'fire_oil',
+          itemIconId: 'fire_oil',
+          itemName: '封蜡火油瓶'
+        });
+      }
+      if (smokeQty > 0) {
+        combosAndItems.push({
+          action: 'smoke_powder',
+          label: '撒石灰粉（×' + smokeQty + '）',
+          hint: '消耗 1 袋石灰粉 · 致盲敌人并压制其本回合攻势',
+          btnCls: '',
+          sfx: 'click',
+          isWeaknessCounter: weakness === 'smoke_powder',
+          itemIconId: 'smoke_powder',
+          itemName: '致盲石灰粉'
+        });
+      }
+
+      var retreatAction = {
+        action: 'retreat',
+        label: '掩护撤退',
+        hint: '2d6 机巧掩护撤离 · 脱离本次遭遇战（可能擦伤大篷车）',
+        btnCls: '',
+        sfx: 'dice',
+        isWeaknessCounter: false
+      };
+
+      var pinned = [strike];
+      var promos = combosAndItems.concat(companionSkills).filter(function (x) { return x.isWeaknessCounter; });
+      promos.slice(0, 2).forEach(function (promo) {
+        if (!pinned.some(function (p) { return p.action === promo.action; })) {
+          pinned.push(promo);
+        }
+      });
+      var emergencyHeal = companionSkills.find(function (x) { return x.action === 'spell_heal' && x.isEmergency; });
+      if (emergencyHeal && !pinned.some(function (p) { return p.action === 'spell_heal'; })) {
+        pinned.push(emergencyHeal);
+      }
+
+      return {
+        pinned: pinned,
+        companionSkills: companionSkills,
+        combosAndItems: combosAndItems,
+        retreatAction: retreatAction
+      };
+    }
+
+    function computeNextGuidanceClient(st, node, aliveRecruited, present, combatSynergyIds, invMap) {
+      if (!st || !st.started || st.screen === 'GAME_OVER') return null;
+
+      if (st.activeDilemma) {
+        return {
+          id: 'dilemma_' + st.activeDilemma.id,
+          badge: '道路抉择',
+          tone: 'amber',
+          title: '当前有分歧需要你拿主意：' + st.activeDilemma.title,
+          detail: '从下方择一方案拍板即可推进，不同选择会影响同伴信任与势力风评。',
+          highlightKey: 'dilemma'
+        };
+      }
+
+      if (st.activeEncounter) {
+        var groups = getCombatActionGroupsClient(st, present, combatSynergyIds, invMap);
+        var bestCounter = groups.pinned.find(function (item) { return item.isWeaknessCounter; });
+        if (bestCounter) {
+          return {
+            id: 'combat_counter_' + st.activeEncounter.templateId,
+            badge: '克制弱点',
+            tone: 'crimson',
+            title: '手头正好有克制「' + st.activeEncounter.name + '」的手段：推荐先用【' + bestCounter.label + '】',
+            detail: '敌方弱点：' + st.activeEncounter.weaknessHint,
+            highlightKey: bestCounter.action,
+            cta: { kind: 'run_skirmish', label: '立即使用：' + bestCounter.label, skirmishAction: bestCounter.action, sfx: bestCounter.sfx }
+          };
+        }
+        return {
+          id: 'combat_strike_' + st.activeEncounter.templateId,
+          badge: '遭遇交锋',
+          tone: 'crimson',
+          title: '正与「' + st.activeEncounter.name + '」交锋，可用【协同强攻】或从分组菜单挑同伴战技',
+          detail: '敌方弱点提示：' + st.activeEncounter.weaknessHint + (st.activeEncounter.negotiable ? '（也可在输入框尝试出钱议和）' : ''),
+          highlightKey: 'strike',
+          cta: { kind: 'run_skirmish', label: '协同强攻（2d6武力）', skirmishAction: 'strike', sfx: 'sword' }
+        };
+      }
+
+      var hasMedical = (invMap.bandage || 0) > 0 || (invMap.herb_poultice || 0) > 0;
+      var injured = (st.playerStats && st.playerStats.hp <= st.playerStats.maxHp * 0.38) ||
+        aliveRecruited.some(function (c) { return c.hp <= c.maxHp * 0.38; });
+
+      if (injured) {
+        if (hasMedical) {
+          return {
+            id: 'heal_crit',
+            badge: '伤势告急',
+            tone: 'crimson',
+            title: '队内有人重伤垂危，建议先去「行囊」用绷带或草药膏救治',
+            detail: '带重伤强行探索极易减员；包扎会直接生效且不额外耗费时辰。',
+            highlightKey: 'short_rest',
+            cta: { kind: 'open_tab_satchel', label: '打开行囊施药' }
+          };
+        }
+        return {
+          id: 'rest_crit',
+          badge: '伤势告急',
+          tone: 'crimson',
+          title: '队内有人生命偏低且暂缺伤药，先「原地短休（2h）」喘口气更稳妥',
+          detail: '短休不消耗口粮，可稳定回血与缓解部分精神压力。',
+          highlightKey: 'short_rest',
+          cta: { kind: 'run_short_rest', label: '原地短休（2h）' }
+        };
+      }
+
+      var dailyRationsNeed = aliveRecruited.length + 1;
+      var rationRunwayDays = Math.floor(((st.caravan && st.caravan.rations) || 0) / Math.max(1, dailyRationsNeed));
+      if (rationRunwayDays <= 1) {
+        if (node && node.hasMarket && st.caravan && st.caravan.gold >= 18) {
+          return {
+            id: 'buy_rations',
+            badge: '口粮紧缺',
+            tone: 'amber',
+            title: '口粮只够支撑约 ' + rationRunwayDays + ' 天，当前驻地有商市，先去「行囊」买口粮',
+            detail: '队伍每天过夜需消耗 ' + dailyRationsNeed + ' 份口粮，断粮会大跌士气。',
+            cta: { kind: 'open_tab_satchel', label: '去行囊补给' }
+          };
+        }
+        return {
+          id: 'forage_rations',
+          badge: '口粮紧缺',
+          tone: 'amber',
+          title: '口粮只够不到 2 天，建议「探索搜刮」寻物资或去商市据点补给',
+          detail: '也可以在左侧将一位闲置同伴排班为「踩点」，每天搜回额外口粮。',
+          highlightKey: 'explore',
+          cta: { kind: 'run_explore', label: '探索搜刮（2h）' }
+        };
+      }
+
+      if (Number(st.hour || 0) >= 21) {
+        return {
+          id: 'night_camp_rest',
+          badge: '夜幕降临',
+          tone: 'amber',
+          title: '已近深夜，建议「扎营长休（8h）」恢复体力与 1 环法术位',
+          detail: '提醒：每日 24:00 会结算全队口粮消耗与同伴日薪，修车或养伤排班也会生效。',
+          highlightKey: 'camp_rest',
+          cta: { kind: 'run_camp_rest', label: '扎营长休（8h）' }
+        };
+      }
+
+      var activeCons = (st.contracts || []).filter(function (c) { return c.status === 'active'; });
+      var remoteCon = activeCons.find(function (c) { return c.targetNodeId !== st.nodeId; });
+      var localCon = activeCons.find(function (c) { return c.targetNodeId === st.nodeId; });
+
+      if ((st.day || 1) === 1 && (st.killsCount || 0) === 0 && activeCons.length === 0) {
+        return {
+          id: 'day1_start',
+          badge: '首日启程',
+          tone: 'emerald',
+          title: '第 1 步：点「探索搜刮（2h）」碰碰运气，或去右侧「舆图」接一份悬赏委托',
+          detail: '点左侧同伴名片还能看详档与调换分工；有空记得先点一下免费的「夜谈点验」。',
+          highlightKey: 'explore',
+          cta: { kind: 'open_tab_atlas', label: '看舆图与委托' }
+        };
+      }
+
+      if (localCon) {
+        return {
+          id: 'contract_here_' + localCon.id,
+          badge: '悬赏在即',
+          tone: 'emerald',
+          title: '正处于委托「' + localCon.title + '」目标地，点「探索搜刮（2h）」即可推进任务',
+          detail: '完成后可得 ' + localCon.rewardGold + ' 第纳尔，限第 ' + localCon.deadlineDay + ' 天前交差。',
+          highlightKey: 'explore',
+          cta: { kind: 'run_explore', label: '立即探索搜刮' }
+        };
+      }
+
+      if (remoteCon) {
+        return {
+          id: 'contract_travel_' + remoteCon.id,
+          badge: '悬赏行程',
+          tone: 'emerald',
+          title: '已接委托指向「' + remoteCon.targetNodeName + '」，可切到「舆图」拔营赶路',
+          detail: '赏金 ' + remoteCon.rewardGold + 'G · 限第 ' + remoteCon.deadlineDay + ' 天前完成。',
+          cta: { kind: 'open_tab_atlas', label: '定位 ' + remoteCon.targetNodeName, targetNodeId: remoteCon.targetNodeId }
+        };
+      }
+
+      var availCons = (st.contracts || []).filter(function (c) { return c.status === 'available' && (!c.minChapter || (st.chapter || 1) >= c.minChapter); });
+      if (availCons.length > 0) {
+        return {
+          id: 'pick_contract',
+          badge: '赚取赏金',
+          tone: 'amber',
+          title: '当前暂无接取中的委托，建议去「舆图 → 密约委托板」接一单稳定赚第纳尔',
+          detail: '手头也可以直接点「探索搜刮（2h）」在当前驻地摸索战利品。',
+          highlightKey: 'explore',
+          cta: { kind: 'open_tab_atlas', label: '查看可接委托' }
+        };
+      }
+
+      return {
+        id: 'explore_default',
+        badge: '行会巡游',
+        tone: 'emerald',
+        title: '点「探索搜刮（2h）」搜寻碎疆物资与线索，或切到「舆图」迁徙到下一个据点',
+        detail: '遇到自由想尝试的奇谋或对话，直接在底部输入框发话即可。',
+        highlightKey: 'explore',
+        cta: { kind: 'run_explore', label: '探索搜刮（2h）' }
+      };
+    }
+
     function TitleOriginScreen(props) {
       var ui = props.ui;
       var st = props.st || {};
@@ -97,14 +465,14 @@ export const PLUGIN_VIEW_JS = `
               h('div', { className: 'ac-row', style: { flexWrap: 'wrap' } },
                 h('span', { className: 'ac-badge ac-gold', style: { letterSpacing: '0.08em' } }, '碎疆走廊 · 移动地下行会 · 沉浸式战棋沙盘'),
                 h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-                  h('button', { type: 'button', className: 'ac-btn ac-btn-gold', onClick: function () { setShowCodex(true); } }, '📖 行会群像与图鉴'),
-                  h('button', { type: 'button', className: 'ac-btn ac-btn-gold', onClick: function () { setShowCaravan(true); } }, '🚐 检视 2.5D 车队绘卷'),
+                  h('button', { type: 'button', className: 'ac-btn', onClick: function () { setShowCodex(true); } }, '📖 见闻录'),
+                  h('button', { type: 'button', className: 'ac-btn', onClick: function () { setShowCaravan(true); } }, '🚐 预览车队绘卷'),
                   h('button', { type: 'button', className: 'ac-btn', onClick: exitToTavern }, '返回酒馆')
                 )
               ),
               h('div', null,
-                h('h1', { className: 'ac-disp', style: { margin: 0, fontSize: 34, fontWeight: 700, color: '#faf3e2', textShadow: '0 2px 12px rgba(10,8,14,0.75)' } }, '灰轮行会 · The Ashen Caravan'),
-                h('p', { style: { margin: '8px 0 0', maxWidth: 700, fontSize: 13.5, color: '#e6dec8', lineHeight: 1.65, textShadow: '0 1px 6px rgba(10,8,14,0.8)' } },
+                h('h1', { className: 'ac-disp', style: { margin: 0, fontSize: 36, fontWeight: 700, color: '#faf3e2', textShadow: '0 2px 12px rgba(10,8,14,0.75)' } }, '灰轮行会 · The Ashen Caravan'),
+                h('p', { style: { margin: '8px 0 0', maxWidth: 700, fontSize: 15, color: '#e6dec8', lineHeight: 1.68, textShadow: '0 1px 6px rgba(10,8,14,0.8)' } },
                   '三驾改造马车就是你全部的领地与生路。时钟流转、口粮薪水、行军耗时、2d6 骰子与同伴秘密由程序铁律结算；而在篝火旁的每一句试探与险境里的即兴奇谋，由你亲自推动。'
                 )
               )
@@ -113,15 +481,41 @@ export const PLUGIN_VIEW_JS = `
 
           // Setup Container
           h('div', { className: 'ac-origin-wrap' },
+            // 3-step beginner orientation strip
+            h('div', { style: { gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, padding: '12px 14px', borderRadius: 8, background: '#1d1826', border: '1px solid #4b3e34' } },
+              h('div', { style: { display: 'flex', gap: 9, alignItems: 'flex-start' } },
+                h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#2d2419', border: '1px solid #6e5638', flexShrink: 0 } }, '01'),
+                h('div', null,
+                  h('div', { style: { fontSize: 13, fontWeight: 700, color: '#faf3e2' } }, '选出身直接启程'),
+                  h('div', { style: { fontSize: 12, color: '#b8ae9c', marginTop: 2 } }, '推荐「被除名的公会清算人」，自带夜鸦灯与均衡家底。')
+                )
+              ),
+              h('div', { style: { display: 'flex', gap: 9, alignItems: 'flex-start' } },
+                h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#2d2419', border: '1px solid #6e5638', flexShrink: 0 } }, '02'),
+                h('div', null,
+                  h('div', { style: { fontSize: 13, fontWeight: 700, color: '#faf3e2' } }, '搜刮、接单赚第纳尔'),
+                  h('div', { style: { fontSize: 12, color: '#b8ae9c', marginTop: 2 } }, '按右下「舆图」挑悬赏委托，用行动按钮就能直接推完一整局。')
+                )
+              ),
+              h('div', { style: { display: 'flex', gap: 9, alignItems: 'flex-start' } },
+                h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#2d2419', border: '1px solid #6e5638', flexShrink: 0 } }, '03'),
+                h('div', null,
+                  h('div', { style: { fontSize: 13, fontWeight: 700, color: '#faf3e2' } }, '留神每夜 24:00 结算'),
+                  h('div', { style: { fontSize: 12, color: '#b8ae9c', marginTop: 2 } }, '每天午夜自动扣全队口粮与日薪，进城别忘了补足粮草。')
+                )
+              )
+            ),
+
             // Left: Origins + Companion Showcase
             h('div', { style: { display: 'flex', flexDirection: 'column', gap: 18 } },
               h('div', { className: 'ac-row', style: { borderBottom: '1px solid #3a3242', paddingBottom: 10 } },
-                h('h2', { className: 'ac-disp', style: { margin: 0, fontSize: 17, color: '#f8f0dc' } }, '01. 选择你的行会起源'),
-                h('span', { className: 'ac-muted' }, '决定初始物资、通缉处境与阵营声望')
+                h('h2', { className: 'ac-disp', style: { margin: 0, fontSize: 19, color: '#f8f0dc' } }, '01. 选择你的行会起源'),
+                h('span', { className: 'ac-muted', style: { fontSize: 13 } }, '决定初始物资、通缉处境与阵营声望')
               ),
               h('div', { className: 'ac-origin-cards' },
                 origins.map(function (o) {
                   var active = o.id === selectedOrigin;
+                  var recommended = o.id === 'liquidator';
                   return h('button', {
                     key: o.id,
                     type: 'button',
@@ -129,7 +523,7 @@ export const PLUGIN_VIEW_JS = `
                     className: 'ac-card ' + (active ? 'ac-card-gold' : ''),
                     style: {
                       textAlign: 'left',
-                      padding: 16,
+                      padding: 18,
                       cursor: 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
@@ -146,18 +540,21 @@ export const PLUGIN_VIEW_JS = `
                     h('div', null,
                       h('div', { style: { display: 'flex', alignItems: 'flex-start', gap: 10 } },
                         OriginCrestSvg(o.id),
-                        h('div', { style: { minWidth: 0 } },
-                          h('div', { style: { fontSize: 15, fontWeight: 700, color: '#f8f1e0', lineHeight: 1.3 } }, o.title),
-                          h('div', { className: 'ac-gold', style: { fontSize: 11, marginTop: 2 } }, o.subtitle)
+                        h('div', { style: { minWidth: 0, flex: 1 } },
+                          h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 } },
+                            h('span', { style: { fontSize: 16, fontWeight: 700, color: '#f8f1e0', lineHeight: 1.3 } }, o.title),
+                            recommended ? h('span', { className: 'ac-mono', style: { fontSize: 11, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: '#17271c', border: '1px solid #4c7557', color: '#9ed7ab' } }, '均衡推荐上手') : null
+                          ),
+                          h('div', { className: 'ac-gold', style: { fontSize: 12.5, marginTop: 3 } }, o.subtitle)
                         )
                       ),
-                      h('p', { style: { margin: '10px 0 0', fontSize: 12, color: '#cfc5b0', lineHeight: 1.55 } }, o.desc)
+                      h('p', { style: { margin: '10px 0 0', fontSize: 13.5, color: '#cfc5b0', lineHeight: 1.6 } }, o.desc)
                     ),
                     h('div', { style: { paddingTop: 10, borderTop: '1px solid #322b3b', display: 'flex', flexDirection: 'column', gap: 5 } },
                       AttributePipSeal('武力', o.stats.might, 5),
                       AttributePipSeal('机巧', o.stats.guile, 5),
                       AttributePipSeal('学识', o.stats.lore, 5),
-                      h('div', { className: 'ac-mono ac-muted', style: { paddingTop: 4 } },
+                      h('div', { className: 'ac-mono ac-muted', style: { paddingTop: 4, fontSize: 12 } },
                         '金币 ' + o.startGold + ' · 口粮 ' + o.startRations + ' · 车体 ' + o.startHull
                       )
                     )
@@ -165,25 +562,25 @@ export const PLUGIN_VIEW_JS = `
                 })
               ),
 
-              h('div', { className: 'ac-card', style: { padding: '12px 14px', fontSize: 12, color: '#dfd5be' } },
+              h('div', { className: 'ac-card', style: { padding: '12px 14px', fontSize: 13.5, color: '#dfd5be' } },
                 h('strong', { className: 'ac-gold' }, '起始代价：'),
                 activePreset.burden
               ),
 
               EngravedDivider('首发随行成员群像'),
 
-              h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 } },
+              h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 10 } },
                 previewComps.map(function (c) {
-                  return h('div', { key: c.id, className: 'ac-card', style: { padding: 11, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 9 } },
+                  return h('div', { key: c.id, className: 'ac-card', style: { padding: 12, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 9 } },
                     h('div', { style: { display: 'flex', alignItems: 'center', gap: 9 } },
-                      h('img', { src: ui.assetUrl(c.portraitFile), alt: c.name, className: 'ac-portrait', style: { width: 44, height: 44 } }),
+                      h('img', { src: ui.assetUrl(c.portraitFile), alt: c.name, className: 'ac-portrait', style: { width: 46, height: 46 } }),
                       h('div', { style: { minWidth: 0 } },
-                        h('div', { style: { fontSize: 12.5, fontWeight: 700, color: '#f8f1e0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, c.name),
-                        h('div', { className: 'ac-gold', style: { fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, c.title),
-                        h('div', { className: 'ac-muted', style: { fontSize: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, c.factionTag)
+                        h('div', { style: { fontSize: 13.5, fontWeight: 700, color: '#f8f1e0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, c.name),
+                        h('div', { className: 'ac-gold', style: { fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, c.title),
+                        h('div', { className: 'ac-muted', style: { fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, c.factionTag)
                       )
                     ),
-                    h('div', { style: { fontSize: 11, color: '#c7bba7' } }, c.role),
+                    h('div', { style: { fontSize: 12, color: '#c7bba7' } }, c.role),
                     StatGaugeBar('初始生命', c.hp, c.maxHp, 4, 'emerald', null, true)
                   );
                 })
@@ -199,19 +596,18 @@ export const PLUGIN_VIEW_JS = `
                   h('div', { style: { position: 'absolute', inset: 0, background: 'linear-gradient(to top, #1a1522, transparent 55%)' } }),
                   h('div', { className: 'ac-row', style: { position: 'absolute', left: 12, right: 12, bottom: 10, alignItems: 'flex-end' } },
                     h('div', null,
-                      h('div', { className: 'ac-mono ac-gold', style: { fontSize: 10 } }, '手绘典藏卡面 · 篝火群像'),
-                      h('div', { style: { fontSize: 12, fontWeight: 700, color: '#faf3e2' } }, '奥德里克 · 维斯佩拉 · 凯尔 · 米拉')
-                    ),
-                    h('button', { type: 'button', className: 'ac-btn ac-btn-gold', style: { padding: '3px 8px', fontSize: 10.5 }, onClick: function () { setShowCodex(true); } }, '群像录')
+                      h('div', { className: 'ac-mono ac-gold', style: { fontSize: 11 } }, '手绘典藏卡面 · 篝火群像'),
+                      h('div', { style: { fontSize: 13.5, fontWeight: 700, color: '#faf3e2' } }, '奥德里克 · 维斯佩拉 · 凯尔 · 米拉')
+                    )
                   )
                 )
               ),
 
               h('div', { className: 'ac-card', style: { padding: 18, display: 'flex', flexDirection: 'column', gap: 14, borderColor: '#4c3f36' } },
                 BrassCornerFiligree('brass'),
-                h('h2', { className: 'ac-disp', style: { margin: 0, fontSize: 17, color: '#f8f0dc', borderBottom: '1px solid #3a3242', paddingBottom: 10 } }, '02. 签署行会契约'),
+                h('h2', { className: 'ac-disp', style: { margin: 0, fontSize: 19, color: '#f8f0dc', borderBottom: '1px solid #3a3242', paddingBottom: 10 } }, '02. 签署行会契约'),
                 h('div', null,
-                  h('label', { htmlFor: 'ac-captain-input', style: { display: 'block', fontSize: 12, color: '#cfc5b0', marginBottom: 6 } }, '队长名讳'),
+                  h('label', { htmlFor: 'ac-captain-input', style: { display: 'block', fontSize: 13, color: '#cfc5b0', marginBottom: 6 } }, '队长名讳'),
                   h('input', {
                     id: 'ac-captain-input',
                     type: 'text',
@@ -224,7 +620,7 @@ export const PLUGIN_VIEW_JS = `
                   })
                 ),
                 h('div', null,
-                  h('div', { style: { fontSize: 12, color: '#cfc5b0', marginBottom: 6 } }, '额外专长倾斜（+1 点）'),
+                  h('div', { style: { fontSize: 13, color: '#cfc5b0', marginBottom: 6 } }, '额外专长倾斜（+1 点）'),
                   h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7 } },
                     [['might', '🛡 武力'], ['guile', '🧭 机巧'], ['lore', '✦ 学识']].map(function (b) {
                       var sel = bonusStat === b[0];
@@ -242,12 +638,12 @@ export const PLUGIN_VIEW_JS = `
                   type: 'button',
                   disabled: props.busy,
                   className: 'ac-btn ac-btn-primary',
-                  style: { width: '100%', padding: '11px 16px', fontSize: 13.5 },
+                  style: { width: '100%', padding: '12px 16px', fontSize: 14.5 },
                   onClick: function () {
                     playTone('coin', false);
                     props.advance({ kind: 'start-origin', originId: selectedOrigin, playerName: playerName, bonusStat: bonusStat });
                   }
-                }, props.busy ? '正在签署契约…' : '开始旅程')
+                }, props.busy ? '正在签署契约…' : '开始旅程（第 1 天）')
               )
             )
           )
@@ -317,6 +713,22 @@ export const PLUGIN_VIEW_JS = `
       var stTransit = useState(null);
       var travelTransition = stTransit[0], setTravelTransition = stTransit[1];
 
+      // UX Onboarding, Popovers & Collapsible Section State
+      var stGuideDismiss = useState(function () {
+        try { return localStorage.getItem('ashen_caravan_guidance_hidden') === '1'; } catch (e) { return false; }
+      });
+      var guidanceDismissed = stGuideDismiss[0], setGuidanceDismissed = stGuideDismiss[1];
+      var stSysMenu = useState(false);
+      var sysMenuOpen = stSysMenu[0], setSysMenuOpen = stSysMenu[1];
+      var stDockGroup = useState(null);
+      var openDockGroup = stDockGroup[0], setOpenDockGroup = stDockGroup[1];
+      var stSynExp = useState(false);
+      var synergiesExpanded = stSynExp[0], setSynergiesExpanded = stSynExp[1];
+      var stLockedRel = useState(false);
+      var showLockedRelics = stLockedRel[0], setShowLockedRelics = stLockedRel[1];
+      var stRelHi = useState(false);
+      var relicHighlight = stRelHi[0], setRelicHighlight = stRelHi[1];
+
       // Overlays
       var stCaravanModal = useState(null);
       var dioramaFocus = stCaravanModal[0], setDioramaFocus = stCaravanModal[1];
@@ -331,6 +743,7 @@ export const PLUGIN_VIEW_JS = `
       var importFileRef = useRef(null);
       var chronicleScrollRef = useRef(null);
       var chronicleEndRef = useRef(null);
+      var relicShrineRef = useRef(null);
       var prevNodeRef = useRef(st && st.nodeId ? st.nodeId : '');
 
       useEffect(function () {
@@ -338,6 +751,29 @@ export const PLUGIN_VIEW_JS = `
         var t = setTimeout(function () { setConfirmReset(false); }, 4000);
         return function () { clearTimeout(t); };
       }, [confirmReset]);
+
+      useEffect(function () {
+        if (!sysMenuOpen && !openDockGroup) return;
+        function onKey(e) {
+          if (e.key === 'Escape') {
+            setSysMenuOpen(false);
+            setOpenDockGroup(null);
+          }
+        }
+        function onDown(e) {
+          var t = e.target;
+          if (!t || typeof t.closest !== 'function' || !t.closest('.ac-popover-wrap')) {
+            setSysMenuOpen(false);
+            setOpenDockGroup(null);
+          }
+        }
+        document.addEventListener('keydown', onKey);
+        document.addEventListener('mousedown', onDown);
+        return function () {
+          document.removeEventListener('keydown', onKey);
+          document.removeEventListener('mousedown', onDown);
+        };
+      }, [sysMenuOpen, openDockGroup]);
 
       useEffect(function () {
         if (!travelTransition) return;
@@ -564,6 +1000,81 @@ export const PLUGIN_VIEW_JS = `
         };
       }
 
+      function toggleGuidanceBar() {
+        setGuidanceDismissed(function (prev) {
+          var next = !prev;
+          try { localStorage.setItem('ashen_caravan_guidance_hidden', next ? '1' : '0'); } catch (e) {}
+          return next;
+        });
+      }
+
+      function jumpToRelicShrine() {
+        playTone('click', !sfxEnabled);
+        setTab('caravan');
+        setRelicHighlight(true);
+        if (typeof window !== 'undefined' && window.innerWidth <= 980) {
+          setMobileOpen(true);
+        }
+        setTimeout(function () {
+          if (relicShrineRef.current && relicShrineRef.current.scrollIntoView) {
+            try { relicShrineRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+          }
+        }, 120);
+        setTimeout(function () { setRelicHighlight(false); }, 2600);
+      }
+
+      function handleGuidanceCta(cta) {
+        if (!cta) return;
+        setOpenDockGroup(null);
+        setSysMenuOpen(false);
+        if (cta.kind === 'open_tab_satchel') {
+          playTone('click', !sfxEnabled);
+          setTab('satchel');
+          if (typeof window !== 'undefined' && window.innerWidth <= 980) setMobileOpen(true);
+          return;
+        }
+        if (cta.kind === 'open_tab_atlas') {
+          playTone('click', !sfxEnabled);
+          setTab('atlas');
+          setAtlasSubView('map');
+          if (cta.targetNodeId) setMapNodeId(cta.targetNodeId);
+          if (typeof window !== 'undefined' && window.innerWidth <= 980) setMobileOpen(true);
+          return;
+        }
+        if (cta.kind === 'open_tab_roster') {
+          playTone('click', !sfxEnabled);
+          setTab('roster');
+          if (typeof window !== 'undefined' && window.innerWidth <= 980) setMobileOpen(true);
+          return;
+        }
+        if (cta.kind === 'run_explore') {
+          act('explore', {}, 'dice');
+          return;
+        }
+        if (cta.kind === 'run_short_rest') {
+          act('short_rest', {}, 'heal');
+          return;
+        }
+        if (cta.kind === 'run_camp_rest') {
+          act('camp_rest', {}, 'coin');
+          return;
+        }
+        if (cta.kind === 'run_skirmish' && cta.skirmishAction) {
+          act('skirmish', { kind: cta.skirmishAction }, cta.sfx || 'sword');
+        }
+      }
+
+      var unlockedRelicItems = relicCatalog.filter(function (rel) { return unlockedRelics.indexOf(rel.id) >= 0; });
+      var lockedRelicItems = relicCatalog.filter(function (rel) { return unlockedRelics.indexOf(rel.id) < 0; });
+      var visibleRelicItems = showLockedRelics ? unlockedRelicItems.concat(lockedRelicItems) : unlockedRelicItems;
+      var guidance = computeNextGuidanceClient(st, node, aliveRecruited, present, combatSynergyIds, invMap);
+      var combatGroups = enc ? getCombatActionGroupsClient(st, present, combatSynergyIds, invMap) : null;
+      var preferCampRest = hrNum >= 20 || st.sceneMode === 'camp';
+      var campFeastAvailable = st.sceneMode === 'camp' && (st.lastCampActionDay || 0) < (st.day || 1) && (st.caravan.rations || 0) >= 2;
+      var sugChoices = st.suggestedChoices || [];
+      var primarySuggested = sugChoices[0] || null;
+      var extraSuggested = sugChoices.slice(1);
+
       // Reusable Right Drawer Scroll Content (Desktop + Mobile Sheet)
       function renderRightDrawerBody() {
         return h('div', { className: 'ac-scroll', style: { gap: 13, paddingBottom: 24 } },
@@ -636,10 +1147,10 @@ export const PLUGIN_VIEW_JS = `
 
             // Caravan Facilities
             h('div', { key: 'fac', style: { paddingTop: 10, borderTop: '1px solid #322b36', display: 'flex', flexDirection: 'column', gap: 8 } },
-              h('div', { style: { fontSize: 12, fontWeight: 700, color: '#e6dec8' } }, '移动据点设施（0 Token 改装）'),
+              h('div', { style: { fontSize: 13, fontWeight: 700, color: '#e6dec8' } }, '移动据点设施'),
               h('div', { className: 'ac-card ac-row' },
                 h('div', null,
-                  h('div', { style: { fontWeight: 700, fontSize: 12 } }, '重型厢车 · Lv.' + st.caravan.wagonsLevel + '/3'),
+                  h('div', { style: { fontWeight: 700, fontSize: 13 } }, '重型厢车 · Lv.' + st.caravan.wagonsLevel + '/3'),
                   h('div', { className: 'ac-muted' }, '提升车体上限 +20')
                 ),
                 h('button', { type: 'button', disabled: busy || st.caravan.wagonsLevel >= 3 || st.caravan.gold < 75, className: 'ac-btn ac-mono', onClick: function () { act('upgrade_facility', { facility: 'wagonsLevel' }, 'coin'); } }, st.caravan.wagonsLevel >= 3 ? '已满级' : '升级 75G')
@@ -648,7 +1159,7 @@ export const PLUGIN_VIEW_JS = `
                 h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
                   h(ItemArtPlate, { ui: ui, itemId: 'iron_scrap', name: '粗炼铁锭', size: 'sm', category: 'trade' }),
                   h('div', { style: { minWidth: 0 } },
-                    h('div', { style: { fontWeight: 700, fontSize: 12 } }, '随车铁匠炉 · Lv.' + st.caravan.forgeLevel + '/2'),
+                    h('div', { style: { fontWeight: 700, fontSize: 13 } }, '随车铁匠炉 · Lv.' + st.caravan.forgeLevel + '/2'),
                     h('div', { className: 'ac-muted' }, '每日修车恢复量提升（需铁锭×1）')
                   )
                 ),
@@ -656,61 +1167,80 @@ export const PLUGIN_VIEW_JS = `
               ),
               h('div', { className: 'ac-card ac-row' },
                 h('div', null,
-                  h('div', { style: { fontWeight: 700, fontSize: 12 } }, '医疗篷车 · Lv.' + st.caravan.infirmaryLevel + '/2'),
+                  h('div', { style: { fontWeight: 700, fontSize: 13 } }, '医疗篷车 · Lv.' + st.caravan.infirmaryLevel + '/2'),
                   h('div', { className: 'ac-muted' }, '提高养伤同伴的过夜回血')
                 ),
                 h('button', { type: 'button', disabled: busy || st.caravan.infirmaryLevel >= 2 || st.caravan.gold < 60, className: 'ac-btn ac-mono', onClick: function () { act('upgrade_facility', { facility: 'infirmaryLevel' }, 'coin'); } }, st.caravan.infirmaryLevel >= 2 ? '已满级' : '升级 60G')
               )
             ),
 
-            // Caravan Relic Shrine (Restored from standalone!)
-            h('div', { key: 'relics', style: { paddingTop: 10, borderTop: '1px solid #322b36', display: 'flex', flexDirection: 'column', gap: 8 } },
-              h('div', { className: 'ac-row', style: { fontSize: 12 } },
+            // Caravan Relic Shrine (With anchor target + collapsible undiscovered clues)
+            h('div', {
+              key: 'relics',
+              id: 'ac-relic-shrine',
+              ref: relicShrineRef,
+              className: relicHighlight ? 'ac-anchor-highlight' : '',
+              style: { paddingTop: 10, borderTop: '1px solid #322b36', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 8 }
+            },
+              h('div', { className: 'ac-row', style: { fontSize: 13 } },
                 h('strong', { style: { color: '#e6dec8' } }, '车厢遗物匣（最多激活 2 件）'),
                 h('span', { className: 'ac-mono ac-gold' }, '已激活 ' + equippedRelics.length + '/2 · 收录 ' + unlockedRelics.length + '/' + relicCatalog.length)
               ),
-              relicCatalog.map(function (rel) {
-                var unlocked = unlockedRelics.indexOf(rel.id) >= 0;
-                var equipped = equippedRelics.indexOf(rel.id) >= 0;
-                var blocked = st.sceneMode === 'crisis' || Boolean(dilemma);
-                return h('div', {
-                  key: rel.id,
-                  className: 'ac-card ' + (equipped ? 'ac-card-gold' : ''),
-                  style: {
-                    background: equipped ? '#28211b' : unlocked ? '#211c26' : '#1a171f',
-                    borderColor: equipped ? '#d8aa60' : unlocked ? '#3d3442' : '#2e2833',
-                    opacity: unlocked ? 1 : 0.78,
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: 10
-                  }
-                },
-                  h('div', { style: { minWidth: 0 } },
-                    h('div', { style: { fontSize: 12, fontWeight: 700, color: '#f5eddb' } },
-                      rel.name,
-                      equipped ? h('span', { className: 'ac-mono ac-green', style: { fontSize: 10, marginLeft: 7 } }, '· 已镶嵌') : null
-                    ),
-                    h('div', { style: { fontSize: 10.5, color: '#cbbd9f', marginTop: 2 } }, rel.subtitle),
-                    h('div', { style: { fontSize: 11, color: '#cfc5b0', marginTop: 4, lineHeight: 1.5 } },
-                      unlocked ? rel.effectSummary : ('线索：' + rel.originHint)
-                    )
-                  ),
-                  unlocked
-                    ? h('button', {
-                        type: 'button',
-                        disabled: busy || blocked,
-                        className: 'ac-btn ac-mono' + (equipped ? ' ac-btn-gold' : ''),
-                        onClick: function () { act('toggle_relic', { relicId: rel.id }, 'coin'); }
-                      }, equipped ? '卸下' : '镶嵌')
-                    : h('span', { className: 'ac-mono ac-muted', style: { padding: '4px 8px', borderRadius: 4, border: '1px solid #342d38', background: '#16131a', fontSize: 10, whiteSpace: 'nowrap' } }, '未发掘')
-                );
-              })
+              visibleRelicItems.length === 0
+                ? h('div', { className: 'ac-card ac-muted', style: { fontSize: 12.5 } }, '暂未发掘任何车厢遗物，可点下方线索查看获取途径。')
+                : visibleRelicItems.map(function (rel) {
+                    var unlocked = unlockedRelics.indexOf(rel.id) >= 0;
+                    var equipped = equippedRelics.indexOf(rel.id) >= 0;
+                    var blocked = st.sceneMode === 'crisis' || Boolean(dilemma);
+                    return h('div', {
+                      key: rel.id,
+                      className: 'ac-card ' + (equipped ? 'ac-card-gold' : ''),
+                      style: {
+                        background: equipped ? '#28211b' : unlocked ? '#211c26' : '#1a171f',
+                        borderColor: equipped ? '#d8aa60' : unlocked ? '#3d3442' : '#2e2833',
+                        opacity: unlocked ? 1 : 0.82,
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        justifyContent: 'space-between',
+                        gap: 10
+                      }
+                    },
+                      h('div', { style: { minWidth: 0 } },
+                        h('div', { style: { fontSize: 13, fontWeight: 700, color: '#f5eddb' } },
+                          rel.name,
+                          equipped ? h('span', { className: 'ac-mono ac-green', style: { fontSize: 11.5, marginLeft: 7 } }, '· 已镶嵌') : null
+                        ),
+                        h('div', { style: { fontSize: 12, color: '#cbbd9f', marginTop: 2 } }, rel.subtitle),
+                        h('div', { style: { fontSize: 12, color: '#cfc5b0', marginTop: 4, lineHeight: 1.5 } },
+                          unlocked ? rel.effectSummary : ('线索：' + rel.originHint)
+                        )
+                      ),
+                      unlocked
+                        ? h('button', {
+                            type: 'button',
+                            disabled: busy || blocked,
+                            className: 'ac-btn ac-mono' + (equipped ? ' ac-btn-gold' : ''),
+                            onClick: function () { act('toggle_relic', { relicId: rel.id }, 'coin'); }
+                          }, equipped ? '卸下' : '镶嵌')
+                        : h('span', { className: 'ac-mono ac-muted', style: { padding: '4px 8px', borderRadius: 4, border: '1px solid #342d38', background: '#16131a', fontSize: 11.5, whiteSpace: 'nowrap' } }, '未发掘')
+                    );
+                  }),
+              lockedRelicItems.length > 0
+                ? h('button', {
+                    type: 'button',
+                    className: 'ac-btn ac-btn-sm',
+                    style: { width: '100%', justifyContent: 'space-between', color: '#cfc5b0' },
+                    onClick: function () { setShowLockedRelics(function (v) { return !v; }); }
+                  },
+                    h('span', null, showLockedRelics ? '收起未发掘遗物线索' : ('查看未发掘遗物线索（' + lockedRelicItems.length + ' 件）')),
+                    h('span', null, showLockedRelics ? '▴' : '▾')
+                  )
+                : null
             ),
 
-            // Guild Perks (Restored from standalone!)
+            // Guild Perks
             h('div', { key: 'perks', style: { paddingTop: 10, borderTop: '1px solid #322b36', display: 'flex', flexDirection: 'column', gap: 8 } },
-              h('div', { className: 'ac-row', style: { fontSize: 12 } },
+              h('div', { className: 'ac-row', style: { fontSize: 13 } },
                 h('strong', { style: { color: '#e6dec8' } }, '🎖 行会历练专精'),
                 h('span', { className: 'ac-mono ac-gold' }, '历练点 ' + (st.renownPoints || 0))
               ),
@@ -718,7 +1248,7 @@ export const PLUGIN_VIEW_JS = `
                 var unlocked = (st.unlockedPerks || []).indexOf(pk.id) >= 0;
                 return h('div', { key: pk.id, className: 'ac-card ac-row', style: { alignItems: 'flex-start', gap: 10 } },
                   h('div', { style: { minWidth: 0 } },
-                    h('div', { style: { fontSize: 12, fontWeight: 700, color: '#f5eddb' } }, pk.name),
+                    h('div', { style: { fontSize: 13, fontWeight: 700, color: '#f5eddb' } }, pk.name),
                     h('div', { className: 'ac-muted', style: { marginTop: 3, lineHeight: 1.5 } }, pk.desc)
                   ),
                   h('button', {
@@ -731,20 +1261,20 @@ export const PLUGIN_VIEW_JS = `
               })
             ),
 
-            // 4 Factions Standing (Restored from standalone!)
+            // 4 Factions Standing
             h('div', { key: 'factions', style: { paddingTop: 10, borderTop: '1px solid #322b36', display: 'flex', flexDirection: 'column', gap: 8 } },
-              h('div', { style: { fontSize: 12, fontWeight: 700, color: '#d7ccb8' } }, '碎疆四方势力声望'),
+              h('div', { style: { fontSize: 13, fontWeight: 700, color: '#d7ccb8' } }, '碎疆四方势力声望'),
               factionIds.map(function (fid) {
                 var fm = (world.factions && world.factions[fid]) || { name: fid, desc: '' };
                 var val = Number((st.factions && st.factions[fid]) || 0);
                 var stance = val >= 20 ? '友善' : val <= -15 ? '敌对' : '观望';
                 var cls = val >= 20 ? 'ac-green' : val <= -15 ? 'ac-red' : 'ac-gold';
-                return h('div', { key: fid, className: 'ac-row', style: { padding: '4px 0', fontSize: 11.5 } },
+                return h('div', { key: fid, className: 'ac-row', style: { padding: '4px 0', fontSize: 12.5 } },
                   h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
                     FactionSigilSvg(fid),
                     h('div', { style: { minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } },
                       h('span', { style: { color: '#e6dec8' } }, fm.name),
-                      h('span', { style: { color: '#7c7365', marginLeft: 7 } }, fm.desc)
+                      h('span', { style: { color: '#8b8172', marginLeft: 7 } }, fm.desc)
                     )
                   ),
                   h('span', { className: 'ac-mono ' + cls, style: { flexShrink: 0, whiteSpace: 'nowrap' } },
@@ -755,13 +1285,13 @@ export const PLUGIN_VIEW_JS = `
             )
           ] : tab === 'satchel' ? [
             h('div', { key: 'target', className: 'ac-card' },
-              h('div', { className: 'ac-muted', style: { marginBottom: 6 } }, '药物 / 熏香施用对象（0 Token 结算）'),
-              h('select', { className: 'ac-input', style: { width: '100%', padding: '7px 10px', fontSize: 12 }, value: activeHealTarget, onChange: function (e) { setHealTarget(e.target.value); } },
+              h('div', { className: 'ac-muted', style: { marginBottom: 6, fontSize: 12.5 } }, '药物 / 熏香施用对象（即时生效）'),
+              h('select', { className: 'ac-input', style: { width: '100%', padding: '8px 10px', fontSize: 13 }, value: activeHealTarget, onChange: function (e) { setHealTarget(e.target.value); } },
                 h('option', { value: 'self' }, st.playerName + '（HP ' + st.playerStats.hp + '/' + st.playerStats.maxHp + ' · 压力 ' + st.playerStats.stress + '）'),
                 aliveRecruited.map(function (c) { return h('option', { key: c.id, value: c.id }, c.name + '（HP ' + c.hp + '/' + c.maxHp + ' · 压力 ' + c.stress + '）'); })
               )
             ),
-            h('div', { key: 'items-hdr', style: { fontSize: 12, fontWeight: 700, color: '#e6dec8' } }, '行囊物资与战利品'),
+            h('div', { key: 'items-hdr', style: { fontSize: 13, fontWeight: 700, color: '#e6dec8' } }, '行囊物资与战利品'),
             invList.map(function (it) {
               var def = itemDefMap[it.id] || { id: it.id, name: it.id, category: 'supply', desc: '' };
               var canUse = it.qty > 0 && ['bandage', 'herb_poultice', 'incense', 'silver_bolts', 'repair_kit'].indexOf(it.id) >= 0;
@@ -771,10 +1301,10 @@ export const PLUGIN_VIEW_JS = `
                 h('div', { style: { display: 'flex', gap: 9, minWidth: 0 } },
                   h(ItemArtPlate, { ui: ui, itemId: it.id, name: def.name, artFile: def.art, size: 'md', category: def.category }),
                   h('div', { style: { minWidth: 0 } },
-                    h('div', { style: { fontWeight: 700, fontSize: 12 } },
+                    h('div', { style: { fontWeight: 700, fontSize: 13 } },
                       def.name,
                       h('span', { className: 'ac-gold ac-mono', style: { marginLeft: 7 } }, '×' + it.qty),
-                      def.contraband ? h('span', { className: 'ac-red', style: { marginLeft: 7, fontSize: 10.5 } }, '· 违禁品') : null
+                      def.contraband ? h('span', { className: 'ac-red', style: { marginLeft: 7, fontSize: 11.5 } }, '· 违禁品') : null
                     ),
                     h('div', { className: 'ac-muted', style: { marginTop: 3, lineHeight: 1.45 } }, def.desc)
                   )
@@ -784,7 +1314,7 @@ export const PLUGIN_VIEW_JS = `
                     ? h('button', {
                         type: 'button',
                         disabled: busy,
-                        className: 'ac-btn ac-btn-gold',
+                        className: 'ac-btn ac-btn-gold ac-btn-sm',
                         onClick: function () {
                           var t = it.id === 'incense' ? 'spell' : (it.id === 'bandage' || it.id === 'herb_poultice') ? 'heal' : 'coin';
                           act('use_item', { itemId: it.id, targetId: activeHealTarget }, t);
@@ -844,16 +1374,23 @@ export const PLUGIN_VIEW_JS = `
               var deadOrGone = !c.alive || c.departed;
               var idealLabel = (IDEAL_ZH[c.idealTag || 'order'] || IDEAL_ZH.order).label;
               return h('div', { key: c.id, className: 'ac-card ' + (deadOrGone ? 'ac-card-crimson' : ''), style: { display: 'flex', flexDirection: 'column', gap: 9, opacity: deadOrGone ? 0.72 : 1 } },
-                h('div', { style: { display: 'flex', gap: 10, alignItems: 'flex-start' } },
-                  h('img', { src: ui.assetUrl(c.portraitFile), alt: c.name, className: 'ac-portrait', style: { width: 52, height: 52, filter: deadOrGone ? 'grayscale(1)' : 'none' } }),
+                h('div', {
+                  role: 'button',
+                  tabIndex: 0,
+                  title: '点击查看详细人物档案',
+                  style: { display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' },
+                  onClick: function () { playTone('click', !sfxEnabled); setInspectedCompId(c.id); },
+                  onKeyDown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setInspectedCompId(c.id); } }
+                },
+                  h('img', { src: ui.assetUrl(c.portraitFile), alt: c.name, className: 'ac-portrait', style: { width: 54, height: 54, filter: deadOrGone ? 'grayscale(1)' : 'none' } }),
                   h('div', { style: { flex: 1, minWidth: 0 } },
                     h('div', { className: 'ac-row' },
-                      h('strong', { style: { fontSize: 13.5, color: '#faf3e2' } }, c.name),
-                      h('span', { className: 'ac-mono ac-gold', style: { fontSize: 11 } }, deadOrGone ? (c.alive ? '已决裂离队' : '已阵亡') : c.present ? '当前在场' : '不在现场')
+                      h('strong', { style: { fontSize: 14, color: '#faf3e2' } }, c.name),
+                      h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12 } }, deadOrGone ? (c.alive ? '已决裂离队' : '已阵亡') : c.present ? '当前在场' : '不在现场')
                     ),
                     h('div', { className: 'ac-muted', style: { color: '#cfc5b0', marginTop: 2 } }, c.title + ' · ' + c.factionTag + ' · ' + idealLabel),
-                    h('div', { className: 'ac-muted', style: { marginTop: 2 } }, c.role + ' · 日薪 ' + c.dailyWage + 'G'),
-                    deadOrGone && c.deathNote ? h('div', { className: 'ac-red', style: { fontSize: 11.5, marginTop: 4 } }, c.deathNote) : null
+                    h('div', { className: 'ac-muted', style: { marginTop: 2 } }, c.role + ' · 日薪 ' + c.dailyWage + 'G · 点名片看详档'),
+                    deadOrGone && c.deathNote ? h('div', { className: 'ac-red', style: { fontSize: 12, marginTop: 4 } }, c.deathNote) : null
                   )
                 ),
                 !deadOrGone
@@ -866,7 +1403,7 @@ export const PLUGIN_VIEW_JS = `
                         )
                       ),
                       (c.maxSpellSlots > 0 || c.maxAmmo > 0 || (c.injuries && c.injuries.length) || (c.quirks && c.quirks.length))
-                        ? h('div', { key: 'res', style: { fontSize: 11, display: 'flex', flexDirection: 'column', gap: 3 } },
+                        ? h('div', { key: 'res', style: { fontSize: 12, display: 'flex', flexDirection: 'column', gap: 3 } },
                             c.maxSpellSlots > 0 ? h('div', { className: 'ac-mono ac-azure' }, '每日 1 环法术位：' + c.spellSlots + '/' + c.maxSpellSlots + '（含 0 环戏法）') : null,
                             c.maxAmmo > 0 ? h('div', { className: 'ac-mono ac-gold' }, '剩余弩矢：' + c.ammo + '/' + c.maxAmmo) : null,
                             (c.injuries && c.injuries.length) ? h('div', { className: 'ac-red' }, '❤ 伤势：' + c.injuries.join(' / ')) : null,
@@ -874,12 +1411,11 @@ export const PLUGIN_VIEW_JS = `
                           )
                         : null,
                       h('div', { key: 'assign', style: { display: 'flex', flexDirection: 'column', gap: 5 } },
-                        h('div', { className: 'ac-row', style: { fontSize: 11 } },
+                        h('div', { className: 'ac-row', style: { fontSize: 12 } },
                           h('span', { className: 'ac-muted' }, '排班分工（切换在场状态）'),
-                          h('div', { style: { display: 'flex', gap: 10 } },
-                            h('button', { type: 'button', className: 'ac-btn', style: { padding: '2px 7px', fontSize: 10.5 }, onClick: function () { setInspectedCompId(c.id); } }, '详档'),
-                            c.present ? h('button', { type: 'button', className: 'ac-btn ac-btn-gold', style: { padding: '2px 7px', fontSize: 10.5 }, onClick: function () { focusCompanion(c.name); } }, '💬 当面交谈') : null
-                          )
+                          c.present
+                            ? h('button', { type: 'button', className: 'ac-btn ac-btn-gold ac-btn-sm', onClick: function () { focusCompanion(c.name); } }, '💬 当面交谈')
+                            : null
                         ),
                         h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 4 } },
                           ASSIGN_FULL.map(function (a) {
@@ -888,21 +1424,21 @@ export const PLUGIN_VIEW_JS = `
                               type: 'button',
                               disabled: busy,
                               className: 'ac-btn' + (c.assignment === a.id ? ' ac-btn-gold' : ''),
-                              style: { padding: '5px 2px', fontSize: 11 },
+                              style: { padding: '6px 2px', minHeight: 32, fontSize: 12 },
                               onClick: function () { act('assign', { companionId: c.id, assignment: a.id }, 'click'); }
                             }, a.label);
                           })
                         )
                       ),
                       h('div', { key: 'sec', style: { paddingTop: 7, borderTop: '1px solid #2b2432', display: 'flex', flexDirection: 'column', gap: 3 } },
-                        h('div', { className: 'ac-row', style: { fontSize: 11 } },
+                        h('div', { className: 'ac-row', style: { fontSize: 12 } },
                           h('span', { className: 'ac-muted' }, '个人秘密阶梯'),
                           h('span', { className: 'ac-mono ac-gold' }, '已揭露 ' + (c.secretTier || 0) + '/3')
                         ),
                         (c.secretTier || 0) === 0
-                          ? h('div', { className: 'ac-muted', style: { fontSize: 11 } }, '🔒 秘密尚未对行会敞开（需存活天数与信任达标）')
+                          ? h('div', { className: 'ac-muted', style: { fontSize: 12 } }, '🔒 秘密尚未对行会敞开（需存活天数与信任达标）')
                           : (c.secrets || []).filter(function (s) { return s.unlocked; }).map(function (s) {
-                              return h('div', { key: s.tier, style: { fontSize: 11, color: '#d9cfb9', lineHeight: 1.5 } },
+                              return h('div', { key: s.tier, style: { fontSize: 12, color: '#d9cfb9', lineHeight: 1.5 } },
                                 h('span', { className: 'ac-gold' }, '[' + s.title + '] '),
                                 s.text
                               );
@@ -915,14 +1451,14 @@ export const PLUGIN_VIEW_JS = `
 
             node.hasMarket && aliveRecruited.length < 4 && recruitable.length > 0
               ? h('div', { key: 'recruit', className: 'ac-card ac-card-gold', style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-                  h('div', { className: 'ac-gold', style: { fontSize: 12, fontWeight: 700 } }, '酒馆替补招募（车队空出 ' + (4 - aliveRecruited.length) + ' 席）'),
+                  h('div', { className: 'ac-gold', style: { fontSize: 13, fontWeight: 700 } }, '酒馆替补招募（车队空出 ' + (4 - aliveRecruited.length) + ' 席）'),
                   recruitable.map(function (rc) {
                     var cost = rc.recruitCost || 60;
                     return h('div', { key: rc.id, className: 'ac-row', style: { padding: 8, borderRadius: 6, background: '#141118', border: '1px solid #2f2836' } },
                       h('div', { style: { display: 'flex', gap: 9, alignItems: 'center', minWidth: 0 } },
-                        h('img', { src: ui.assetUrl(rc.portraitFile), alt: rc.name, className: 'ac-portrait', style: { width: 40, height: 40 } }),
+                        h('img', { src: ui.assetUrl(rc.portraitFile), alt: rc.name, className: 'ac-portrait', style: { width: 42, height: 42 } }),
                         h('div', { style: { minWidth: 0 } },
-                          h('div', { style: { fontWeight: 700, fontSize: 12 } }, rc.name + ' · ' + rc.title),
+                          h('div', { style: { fontWeight: 700, fontSize: 13 } }, rc.name + ' · ' + rc.title),
                           h('div', { className: 'ac-muted' }, rc.role + ' · 日薪 ' + rc.dailyWage + 'G')
                         )
                       ),
@@ -932,13 +1468,13 @@ export const PLUGIN_VIEW_JS = `
                 )
               : null,
 
-            // Companion Raven Dispatch (Restored from standalone!)
+            // Companion Raven Dispatch
             h('div', { key: 'craven', className: 'ac-card', style: { background: '#161419', display: 'flex', flexDirection: 'column', gap: 8 } },
-              h('div', { style: { fontSize: 12, fontWeight: 700, color: '#d7ccb8' } }, '🪶 渡鸦传讯（外出踩点或危机期自动 0 Token 扣押）'),
+              h('div', { style: { fontSize: 12.5, fontWeight: 700, color: '#d7ccb8' } }, '🪶 渡鸦传讯（外出踩点或危机期将暂存待复）'),
               h('div', { style: { display: 'flex', gap: 6 } },
                 h('select', {
                   className: 'ac-input',
-                  style: { width: 92, flex: 'none', padding: '6px 8px', fontSize: 11.5 },
+                  style: { width: 96, flex: 'none', padding: '7px 8px', fontSize: 12.5 },
                   value: activeRavenTarget,
                   onChange: function (e) { setRavenTarget(e.target.value); }
                 },
@@ -947,7 +1483,7 @@ export const PLUGIN_VIEW_JS = `
                 h('input', {
                   type: 'text',
                   className: 'ac-input',
-                  style: { padding: '6px 9px', fontSize: 11.5 },
+                  style: { padding: '7px 10px', fontSize: 13 },
                   value: ravenDraft,
                   onChange: function (e) { setRavenDraft(e.target.value); },
                   placeholder: '发送简短指令...'
@@ -1028,21 +1564,21 @@ export const PLUGIN_VIEW_JS = `
                       var bFuel = selN.id === st.nodeId ? 0 : hasForced ? 1 : Math.max(1, Math.ceil(hrs / 3));
                       var fCost = selN.id === st.nodeId ? 0 : (hasAstro ? Math.max(1, bFuel - 1) : bFuel);
                       var canTr = st.sceneMode !== 'crisis' && !dilemma;
-                      return h('div', { className: 'ac-card ac-row', style: { padding: '8px 10px' } },
+                      return h('div', { className: 'ac-card ac-row', style: { padding: '9px 11px' } },
                         h('div', { style: { minWidth: 0 } },
-                          h('div', { style: { fontWeight: 700, fontSize: 12 } }, selN.name),
+                          h('div', { style: { fontWeight: 700, fontSize: 13 } }, selN.name),
                           h('div', { className: 'ac-muted' }, selN.id === st.nodeId ? '当前驻扎据点' : ('预计耗时 ' + hrs + 'h · 燃料 ×' + fCost))
                         ),
                         h('div', { style: { display: 'flex', gap: 6, flexShrink: 0 } },
                           selN.id !== st.nodeId
-                            ? h('button', { type: 'button', disabled: busy || !canTr || st.caravan.fuel < fCost, className: 'ac-btn ac-btn-primary', onClick: function () { act('travel', { nodeId: selN.id }, 'travel'); } }, '拔营前往')
+                            ? h('button', { type: 'button', disabled: busy || !canTr || st.caravan.fuel < fCost, className: 'ac-btn ac-btn-primary ac-btn-sm', onClick: function () { act('travel', { nodeId: selN.id }, 'travel'); } }, '拔营前往')
                             : null,
-                          h('button', { type: 'button', className: 'ac-btn ac-btn-gold', onClick: function () { setWarTableNodeId(selN.id); } }, '全屏沙盘')
+                          h('button', { type: 'button', className: 'ac-btn ac-btn-gold ac-btn-sm', onClick: function () { setWarTableNodeId(selN.id); } }, '放大舆图')
                         )
                       );
                     })()
                   ),
-                  h('div', { key: 'nodes-hdr', className: 'ac-row', style: { fontSize: 12 } },
+                  h('div', { key: 'nodes-hdr', className: 'ac-row', style: { fontSize: 13 } },
                     h('strong', { style: { color: '#d7ccb8' } }, '碎疆走廊节点详单'),
                     st.sceneMode === 'crisis' ? h('span', { className: 'ac-red' }, '危机对峙中 · 无法迁徙') : null
                   ),
@@ -1056,29 +1592,29 @@ export const PLUGIN_VIEW_JS = `
                     return h('div', { key: n.id, className: 'ac-card ' + (isHere ? 'ac-card-gold' : ''), style: { borderColor: isHere ? '#c89b54' : isSel ? '#665b4c' : '#2a252c' } },
                       h('div', { className: 'ac-row', style: { alignItems: 'flex-start' } },
                         h('div', null,
-                          h('div', { style: { fontSize: 13.5, fontWeight: 700, color: '#f4ecda' } }, n.name),
+                          h('div', { style: { fontSize: 14, fontWeight: 700, color: '#f4ecda' } }, n.name),
                           h('div', { className: 'ac-muted', style: { marginTop: 2 } }, n.subtitle + ' · ' + dangerLabel)
                         ),
                         isHere
-                          ? h('span', { className: 'ac-mono ac-gold', style: { fontSize: 11.5 } }, '当前驻扎')
-                          : h('button', { type: 'button', disabled: busy || st.sceneMode === 'crisis' || Boolean(dilemma) || st.caravan.fuel < fCost, className: 'ac-btn', onClick: function () { act('travel', { nodeId: n.id }, 'travel'); } }, '迁徙 · ' + hrs + 'h / ' + fCost + '燃料')
+                          ? h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12 } }, '当前驻扎')
+                          : h('button', { type: 'button', disabled: busy || st.sceneMode === 'crisis' || Boolean(dilemma) || st.caravan.fuel < fCost, className: 'ac-btn ac-btn-sm', onClick: function () { act('travel', { nodeId: n.id }, 'travel'); } }, '迁徙 · ' + hrs + 'h / ' + fCost + '燃料')
                       ),
                       h('div', { className: 'ac-muted', style: { marginTop: 6, lineHeight: 1.55, color: '#aea493' } }, n.desc)
                     );
                   }),
-                  h('div', { key: 'cts-hdr', style: { paddingTop: 10, borderTop: '1px solid #2b2432', fontSize: 12, fontWeight: 700, color: '#d7ccb8' } }, '📜 密约委托板'),
+                  h('div', { key: 'cts-hdr', style: { paddingTop: 10, borderTop: '1px solid #2b2432', fontSize: 13, fontWeight: 700, color: '#d7ccb8' } }, '📜 密约委托板'),
                   (st.contracts || []).map(function (ct) {
                     var lockedCh = Boolean(ct.minChapter && (st.chapter || 1) < ct.minChapter);
                     return h('div', { key: ct.id, className: 'ac-card ' + (ct.spawnsBossId ? 'ac-card-crimson' : ''), style: { display: 'flex', flexDirection: 'column', gap: 5 } },
                       ct.spawnsBossId ? BrassCornerFiligree('crimson') : null,
                       h('div', { className: 'ac-row' },
-                        h('strong', { style: { fontSize: 12 } }, ct.title),
+                        h('strong', { style: { fontSize: 13 } }, ct.title),
                         h('span', { className: 'ac-gold ac-mono' }, ct.rewardGold + 'G')
                       ),
                       h('div', { className: 'ac-muted' }, ct.factionName + ' · 目标 ' + ct.targetNodeName + ' · 限第 ' + ct.deadlineDay + ' 天'),
-                      h('div', { style: { fontSize: 11, color: '#b8ae9c', lineHeight: 1.5 } }, ct.summary),
+                      h('div', { style: { fontSize: 12, color: '#b8ae9c', lineHeight: 1.5 } }, ct.summary),
                       h('div', { className: 'ac-row', style: { paddingTop: 3 } },
-                        h('span', { className: 'ac-mono ac-gold', style: { fontSize: 11 } },
+                        h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12 } },
                           ct.status === 'active'
                             ? (ct.spawnsBossId ? '进行中（前往目标探索将迎战首领）' : '进行中（前往目标探索/破敌完成）')
                             : ct.status === 'completed'
@@ -1090,14 +1626,14 @@ export const PLUGIN_VIEW_JS = `
                             : '可接取'
                         ),
                         ct.status === 'available' && !lockedCh
-                          ? h('button', { type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold', onClick: function () { act('accept_contract', { contractId: ct.id }, 'coin'); } }, '接取委托')
+                          ? h('button', { type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold ac-btn-sm', onClick: function () { act('accept_contract', { contractId: ct.id }, 'coin'); } }, '接取委托')
                           : null
                       )
                     );
                   })
                 ]
               : [
-                  h('div', { key: 'b-intro', className: 'ac-muted', style: { fontSize: 12, lineHeight: 1.55 } }, '行会遭遇或听闻的碎疆异怪与劲敌记录，记载着破防弱点与生态习性。'),
+                  h('div', { key: 'b-intro', className: 'ac-muted', style: { fontSize: 12.5, lineHeight: 1.55 } }, '行会遭遇或听闻的碎疆异怪与劲敌记录，记载着破防弱点与生态习性。'),
                   enemyEntries.map(function (en) {
                     var seen = seenBestiary.indexOf(en.id) >= 0;
                     return h('div', { key: en.id, className: 'ac-card', style: { display: 'flex', gap: 10, alignItems: 'flex-start' } },
@@ -1106,16 +1642,16 @@ export const PLUGIN_VIEW_JS = `
                         : h('div', { className: 'ac-disp', style: { width: 44, height: 44, borderRadius: 6, border: '1px solid #2c2730', background: '#110f13', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#5e5549', flexShrink: 0 } }, '?'),
                       h('div', { style: { minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 3 } },
                         h('div', { className: 'ac-row' },
-                          h('strong', { style: { fontSize: 12 } }, seen ? en.name : '？？？ · 未遭遇档案'),
-                          h('span', { className: 'ac-mono ac-gold', style: { fontSize: 10.5 } }, seen ? ('HP ' + en.maxHp + ' · 攻 ' + en.attackPower) : (en.isBoss ? '终局首领' : '潜伏未知'))
+                          h('strong', { style: { fontSize: 13 } }, seen ? en.name : '？？？ · 未遭遇档案'),
+                          h('span', { className: 'ac-mono ac-gold', style: { fontSize: 11.5 } }, seen ? ('HP ' + en.maxHp + ' · 攻 ' + en.attackPower) : (en.isBoss ? '终局首领' : '潜伏未知'))
                         ),
                         seen
                           ? [
                               h('div', { key: 's', className: 'ac-muted' }, en.subtitle),
-                              h('div', { key: 't', className: 'ac-red', style: { fontSize: 11 } }, en.trait),
-                              h('div', { key: 'w', className: 'ac-green', style: { fontSize: 11 } }, '克制弱点：' + en.weaknessHint)
+                              h('div', { key: 't', className: 'ac-red', style: { fontSize: 12 } }, en.trait),
+                              h('div', { key: 'w', className: 'ac-green', style: { fontSize: 12 } }, '克制弱点：' + en.weaknessHint)
                             ]
-                          : h('div', { className: 'ac-muted', style: { fontSize: 11 } }, '尚未在战斗中正面交锋，遭遇后自动补全弱点与特性笔记。')
+                          : h('div', { className: 'ac-muted', style: { fontSize: 12 } }, '尚未在战斗中正面交锋，遭遇后自动补全弱点与特性笔记。')
                       )
                     );
                   })
@@ -1177,30 +1713,51 @@ export const PLUGIN_VIEW_JS = `
             h('span', null, '口粮 ' + st.caravan.rations)
           ),
           h('div', { className: 'ac-topbar-group' },
-            h('button', {
-              type: 'button',
-              title: sfxEnabled ? '静音' : '开启音效',
-              className: 'ac-btn',
-              style: { padding: '6px 9px' },
-              onClick: function () { setSfxEnabled(function (v) { return !v; }); }
-            }, sfxEnabled ? '🔊' : '🔇'),
             h('input', { ref: importFileRef, type: 'file', accept: 'application/json,.json', style: { display: 'none' }, onChange: handleImportJson }),
-            h('button', {
-              type: 'button',
-              disabled: busy,
-              title: '导入 JSON 存档',
-              className: 'ac-btn ac-desktop-only',
-              onClick: function () { if (importFileRef.current) importFileRef.current.click(); }
-            }, '📤 导入'),
-            h('button', {
-              type: 'button',
-              title: '导出状态快照 JSON',
-              className: 'ac-btn ac-desktop-only',
-              onClick: handleExportJson
-            }, '📥 导出'),
-            h('button', { type: 'button', className: 'ac-btn ac-btn-gold ac-desktop-only', onClick: function () { setWarTableNodeId(st.nodeId); } }, '🗺 大舆图'),
             h('button', { type: 'button', className: 'ac-btn ac-btn-gold ac-desktop-only', onClick: function () { setShowCodexModal(true); } }, '📖 见闻录'),
-            h('button', { type: 'button', className: 'ac-btn ac-btn-gold ac-desktop-only', onClick: function () { setDioramaFocus('overview'); } }, '🚐 2.5D 车队'),
+            h('div', { className: 'ac-popover-wrap' },
+              h('button', {
+                type: 'button',
+                className: 'ac-btn',
+                onClick: function () {
+                  playTone('click', !sfxEnabled);
+                  setOpenDockGroup(null);
+                  setSysMenuOpen(function (v) { return !v; });
+                }
+              }, '⚙ 系统 ▾'),
+              sysMenuOpen
+                ? h('div', { className: 'ac-popover-menu top-right ac-anim-pop' },
+                    h('button', {
+                      type: 'button',
+                      className: 'ac-popover-item',
+                      onClick: function () { setSfxEnabled(function (v) { return !v; }); setSysMenuOpen(false); }
+                    },
+                      h('span', null, (sfxEnabled ? '🔊' : '🔇') + ' 音效与提示音'),
+                      h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12 } }, sfxEnabled ? '开启' : '静音')
+                    ),
+                    h('button', {
+                      type: 'button',
+                      disabled: busy,
+                      className: 'ac-popover-item',
+                      onClick: function () { setSysMenuOpen(false); if (importFileRef.current) importFileRef.current.click(); }
+                    }, h('span', null, '📤 导入 JSON 存档')),
+                    h('button', {
+                      type: 'button',
+                      className: 'ac-popover-item',
+                      onClick: function () { setSysMenuOpen(false); handleExportJson(); }
+                    }, h('span', null, '📥 导出 JSON 存档')),
+                    h('div', { style: { borderTop: '1px solid #322b3b', margin: '3px 0' } }),
+                    h('button', {
+                      type: 'button',
+                      className: 'ac-popover-item',
+                      onClick: function () { toggleGuidanceBar(); setSysMenuOpen(false); }
+                    },
+                      h('span', null, '💡 当下指引条'),
+                      h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12 } }, guidanceDismissed ? '已收起' : '显示中')
+                    )
+                  )
+                : null
+            ),
             h('button', { type: 'button', className: 'ac-btn ac-btn-gold ac-mobile-only', onClick: function () { setMobileOpen(true); } }, '📋 战术面板'),
             h('button', { type: 'button', className: 'ac-btn', onClick: exitToTavern }, '返回酒馆')
           )
@@ -1210,9 +1767,9 @@ export const PLUGIN_VIEW_JS = `
         h('div', { className: 'ac-fs-grid' },
           // Left Party Rail
           h('div', { className: 'ac-col ac-col-left' },
-            h('div', { className: 'ac-row', style: { padding: '10px 12px', borderBottom: '1px solid #3a3142', background: '#201b29', flexShrink: 0 } },
-              h('strong', { className: 'ac-disp', style: { fontSize: 12, color: '#faf3e2' } }, '👥 行会队伍纵列'),
-              h('span', { className: 'ac-mono ac-gold', style: { fontSize: 11 } }, '在场 ' + present.length + ' · 存活 ' + aliveRecruited.length + '/4')
+            h('div', { className: 'ac-row', style: { padding: '11px 13px', borderBottom: '1px solid #3a3142', background: '#201b29', flexShrink: 0 } },
+              h('strong', { className: 'ac-disp', style: { fontSize: 13.5, color: '#faf3e2' } }, '👥 行会队伍纵列'),
+              h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12 } }, '在场 ' + present.length + ' · 存活 ' + aliveRecruited.length + '/4')
             ),
             h('div', { className: 'ac-scroll', style: { paddingBottom: 16 } },
               sortedCompanions.map(function (c) {
@@ -1231,19 +1788,26 @@ export const PLUGIN_VIEW_JS = `
                     opacity: deadOrGone ? 0.68 : 1
                   }
                 },
-                  h('div', { style: { padding: 9, display: 'flex', gap: 9, cursor: 'pointer' }, onClick: function () { playTone('click', !sfxEnabled); setInspectedCompId(c.id); } },
-                    h('img', { src: ui.assetUrl(c.portraitFile), alt: c.name, className: 'ac-portrait', style: { width: 46, height: 46, filter: deadOrGone ? 'grayscale(1)' : 'none', borderColor: c.present ? '#a88248' : '#4a414e' } }),
+                  h('div', {
+                    role: 'button',
+                    tabIndex: 0,
+                    title: '点击查看详细档案与排班',
+                    style: { padding: 10, display: 'flex', gap: 10, cursor: 'pointer' },
+                    onClick: function () { playTone('click', !sfxEnabled); setInspectedCompId(c.id); },
+                    onKeyDown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setInspectedCompId(c.id); } }
+                  },
+                    h('img', { src: ui.assetUrl(c.portraitFile), alt: c.name, className: 'ac-portrait', style: { width: 48, height: 48, filter: deadOrGone ? 'grayscale(1)' : 'none', borderColor: c.present ? '#a88248' : '#4a414e' } }),
                     h('div', { style: { flex: 1, minWidth: 0 } },
                       h('div', { className: 'ac-row' },
-                        h('strong', { style: { fontSize: 12.5, color: '#f8f1e0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, c.name),
-                        h('span', { className: 'ac-mono ' + (deadOrGone ? 'ac-red' : c.present ? 'ac-green' : 'ac-muted'), style: { fontSize: 10, flexShrink: 0 } }, deadOrGone ? (c.alive ? '已离队' : '已阵亡') : (c.assignmentLabel || '随行') + '出战')
+                        h('strong', { style: { fontSize: 14, color: '#f8f1e0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, c.name),
+                        h('span', { className: 'ac-mono ' + (deadOrGone ? 'ac-red' : c.present ? 'ac-green' : 'ac-muted'), style: { fontSize: 12, flexShrink: 0 } }, deadOrGone ? (c.alive ? '已离队' : '已阵亡') : (c.assignmentLabel || '随行') + '出战')
                       ),
-                      h('div', { className: 'ac-muted', style: { fontSize: 10.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 1 } },
+                      h('div', { className: 'ac-muted', style: { fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 } },
                         c.title + ' · 信 ' + c.trust + (c.maxSpellSlots > 0 ? (' · 术 ' + c.spellSlots + '/' + c.maxSpellSlots) : '') + (c.maxAmmo > 0 ? (' · 矢 ' + c.ammo + '/' + c.maxAmmo) : '')
                       ),
                       !deadOrGone
-                        ? h('div', { style: { marginTop: 5, display: 'flex', flexDirection: 'column', gap: 3 } },
-                            h('div', { className: 'ac-row', style: { fontSize: 10 } },
+                        ? h('div', { style: { marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 } },
+                            h('div', { className: 'ac-row', style: { fontSize: 12 } },
                               h('span', { className: 'ac-mono ac-muted' }, 'HP ' + c.hp + '/' + c.maxHp),
                               h('span', { className: 'ac-mono ac-muted' }, '压 ' + c.stress)
                             ),
@@ -1258,75 +1822,80 @@ export const PLUGIN_VIEW_JS = `
                     )
                   ),
                   !deadOrGone
-                    ? h('div', { className: 'ac-row', style: { padding: '6px 9px', borderTop: '1px solid #2f2934', background: 'rgba(18,15,24,0.35)' } },
-                        h('button', { type: 'button', disabled: !c.present, className: 'ac-btn', style: { padding: '3px 7px', fontSize: 10.5 }, onClick: function () { focusCompanion(c.name); } }, '💬 @对话'),
+                    ? h('div', { className: 'ac-row', style: { padding: '7px 10px', borderTop: '1px solid #2f2934', background: 'rgba(18,15,24,0.35)' } },
+                        h('button', { type: 'button', disabled: !c.present, className: 'ac-btn ac-btn-sm', onClick: function () { focusCompanion(c.name); } }, '💬 @对话'),
                         canCounselToday && isInCamp
-                          ? h('button', { type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold', style: { padding: '3px 8px', fontSize: 10.5 }, onClick: function () { act('camp_counsel', { companionId: c.id }, 'heal'); } }, '🔥 夜谈点验')
-                          : null,
-                        h('button', { type: 'button', className: 'ac-btn', style: { padding: '3px 7px', fontSize: 10.5 }, onClick: function () { playTone('click', !sfxEnabled); setInspectedCompId(c.id); } }, '详档')
+                          ? h('button', { type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold ac-btn-sm', onClick: function () { act('camp_counsel', { companionId: c.id }, 'heal'); } }, '🔥 夜谈点验')
+                          : h('span', { className: 'ac-muted', style: { fontSize: 12 } }, '点击名片看详档')
                       )
                     : null
                 );
               }),
 
               // Camp Readiness Buff + Mira Forge
-              h('div', { className: 'ac-card', style: { background: '#221d28', borderColor: '#3d3442', padding: 10, display: 'flex', flexDirection: 'column', gap: 5 } },
+              h('div', { className: 'ac-card', style: { background: '#221d28', borderColor: '#3d3442', padding: 11, display: 'flex', flexDirection: 'column', gap: 6 } },
                 h('div', { className: 'ac-row' },
-                  h('span', { className: 'ac-gold', style: { fontSize: 11.5, fontWeight: 700 } }, '✦ 战备整备 · ' + buffMeta.title)
+                  h('span', { className: 'ac-gold', style: { fontSize: 13, fontWeight: 700 } }, '✦ 战备整备 · ' + buffMeta.title)
                 ),
-                h('div', { className: 'ac-muted', style: { lineHeight: 1.45 } }, buffMeta.detail),
+                h('div', { className: 'ac-muted', style: { fontSize: 12, lineHeight: 1.5 } }, buffMeta.detail),
                 canForgeBolts
-                  ? h('button', { type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold', style: { width: '100%', marginTop: 4, padding: '6px 8px', fontSize: 11 }, onClick: function () { act('mira_forge', {}, 'coin'); } }, '🔨 米拉随车锻箭 (-1铁锭 → +4弩矢)')
+                  ? h('button', { type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold ac-btn-sm', style: { width: '100%', marginTop: 4 }, onClick: function () { act('mira_forge', {}, 'coin'); } }, '🔨 米拉随车锻箭 (-1铁锭 → +4弩矢)')
                   : null
               ),
 
-              // Bond Synergies (1:1 bordered cards per synergy matching Fig 6!)
-              h('div', { style: { display: 'flex', flexDirection: 'column', gap: 5 } },
-                h('div', { className: 'ac-row', style: { fontSize: 10.5 } },
-                  h('span', { style: { fontWeight: 700, color: '#d6ccb8' } }, '🛡 战术共鸣 (' + combatSynergyIds.length + '/3)'),
-                  h('span', { className: 'ac-mono ac-muted', style: { fontSize: 10 } }, '双人随行解锁合击')
+              // Collapsible Bond Synergies
+              h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+                h('button', {
+                  type: 'button',
+                  className: 'ac-card ac-row',
+                  style: { width: '100%', padding: '9px 11px', cursor: 'pointer', color: '#f4ecda', fontFamily: 'inherit' },
+                  onClick: function () { setSynergiesExpanded(function (v) { return !v; }); }
+                },
+                  h('span', { style: { fontSize: 13, fontWeight: 700, color: '#e6dec8' } }, '🛡 战术共鸣 (' + combatSynergyIds.length + '/3)'),
+                  h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12 } }, synergiesExpanded ? '收起 ▴' : '展开详情 ▾')
                 ),
-                campSynergies.length === 0
-                  ? h('div', { className: 'ac-card', style: { padding: '7px 9px', fontSize: 10.5, color: '#9b9181' } }, '暂无成对共鸣（安排搭档随行并保持信任）')
-                  : campSynergies.map(function (syn) {
-                      var ready = combatSynergyIds.indexOf(syn.id) >= 0;
-                      return h('div', {
-                        key: syn.id,
-                        title: syn.comboDesc || syn.passiveDesc,
-                        style: {
-                          padding: '6px 9px',
-                          borderRadius: 6,
-                          background: '#211c26',
-                          border: '1px solid #38303d',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 2
-                        }
-                      },
-                        h('div', { className: 'ac-row', style: { fontSize: 11 } },
-                          h('span', { style: { color: '#f4ecda', fontWeight: 600 } }, syn.name),
-                          h('span', { className: 'ac-mono ' + (ready ? 'ac-green' : 'ac-gold'), style: { fontSize: 10.5 } }, ready ? '合击就绪' : '营地生效')
-                        ),
-                        h('div', { style: { fontSize: 10, color: '#a89d8b', lineHeight: 1.35 } }, syn.comboDesc || syn.passiveDesc)
-                      );
-                    })
+                synergiesExpanded
+                  ? (campSynergies.length === 0
+                      ? h('div', { className: 'ac-card', style: { padding: '8px 10px', fontSize: 12, color: '#9b9181' } }, '暂无成对共鸣（安排搭档随行并保持信任）')
+                      : campSynergies.map(function (syn) {
+                          var ready = combatSynergyIds.indexOf(syn.id) >= 0;
+                          return h('div', {
+                            key: syn.id,
+                            style: {
+                              padding: '8px 10px',
+                              borderRadius: 6,
+                              background: '#211c26',
+                              border: '1px solid #38303d',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 3
+                            }
+                          },
+                            h('div', { className: 'ac-row', style: { fontSize: 12.5 } },
+                              h('span', { style: { color: '#f4ecda', fontWeight: 600 } }, syn.name),
+                              h('span', { className: 'ac-mono ' + (ready ? 'ac-green' : 'ac-gold'), style: { fontSize: 12 } }, ready ? '合击就绪' : '营地生效')
+                            ),
+                            h('div', { style: { fontSize: 12, color: '#b8ae9c', lineHeight: 1.45 } }, syn.comboDesc || syn.passiveDesc)
+                          );
+                        }))
+                  : null
               ),
 
-              // Relic Shrine Summary Card
+              // Relic Shrine Summary Card (Scrolls & highlights right drawer relic shrine)
               h('button', {
                 type: 'button',
                 className: 'ac-card',
                 style: {
                   width: '100%', textAlign: 'left', cursor: 'pointer', background: '#201b25', borderColor: '#4a3d2e',
-                  padding: '9px 10px', color: '#f4ecda', fontFamily: 'inherit'
+                  padding: '10px 11px', color: '#f4ecda', fontFamily: 'inherit'
                 },
-                onClick: function () { playTone('click', !sfxEnabled); setTab('caravan'); }
+                onClick: jumpToRelicShrine
               },
-                h('div', { className: 'ac-row', style: { fontSize: 11 } },
+                h('div', { className: 'ac-row', style: { fontSize: 12.5 } },
                   h('span', { className: 'ac-gold', style: { fontWeight: 700 } }, '车厢遗物匣 (' + equippedRelics.length + '/2 激活)'),
-                  h('span', { className: 'ac-mono ac-muted' }, '管理 →')
+                  h('span', { className: 'ac-mono ac-muted', style: { fontSize: 12 } }, '定位管理 →')
                 ),
-                h('div', { style: { fontSize: 10.5, color: '#dfd5bf', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } },
+                h('div', { style: { fontSize: 12, color: '#dfd5bf', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } },
                   equippedRelicNames.length === 0 ? '尚未镶嵌遗物' : equippedRelicNames.join(' · ')
                 )
               )
@@ -1344,7 +1913,7 @@ export const PLUGIN_VIEW_JS = `
               h('div', { className: 'ac-stage-inner' },
                 h('div', { className: 'ac-row', style: { flexWrap: 'wrap' } },
                   h('div', { className: 'ac-badge' },
-                    h('strong', { className: 'ac-disp', style: { fontSize: 16, color: '#faf3e2' } }, node.name || '苔石古堡暗桩'),
+                    h('strong', { className: 'ac-disp', style: { fontSize: 18, color: '#faf3e2' } }, node.name || '苔石古堡暗桩'),
                     h('span', { className: 'ac-muted' }, '·'),
                     h('span', { className: st.sceneMode === 'crisis' ? 'ac-red' : 'ac-gold', style: { fontWeight: 700 } }, SCENE_MODE_LABEL[st.sceneMode] || data.sceneZh || '篝火驻扎'),
                     h('span', { className: 'ac-muted' }, '·'),
@@ -1355,25 +1924,25 @@ export const PLUGIN_VIEW_JS = `
                   )
                 ),
                 h('div', { className: 'ac-row', style: { flexWrap: 'wrap', alignItems: 'flex-end' } },
-                  h('div', { className: 'ac-badge', style: { fontSize: 11, background: 'rgba(20, 17, 24, 0.82)', borderColor: 'rgba(61, 53, 64, 0.85)' } },
+                  h('div', { className: 'ac-badge', style: { fontSize: 12, background: 'rgba(20, 17, 24, 0.82)', borderColor: 'rgba(61, 53, 64, 0.85)' } },
                     h('span', { className: 'ac-gold' }, node.subtitle || ''),
                     equippedRelicNames.length > 0 ? h('span', { style: { color: '#7c7365' } }, '·') : null,
                     equippedRelicNames.length > 0 ? h('span', { className: 'ac-mono', style: { color: '#cfc5b0' } }, '遗物：' + equippedRelicNames.join(' / ')) : null
                   ),
-                  h('div', { style: { display: 'flex', gap: 6, flexShrink: 0 } },
-                    h('button', { type: 'button', className: 'ac-btn', onClick: function () { playTone('click', !sfxEnabled); setWarTableNodeId(st.nodeId); } }, '🗺 大舆图'),
-                    h('button', { type: 'button', className: 'ac-btn', onClick: function () { playTone('click', !sfxEnabled); setShowCodexModal(true); } }, '📖 见闻录'),
-                    h('button', { type: 'button', className: 'ac-btn ac-btn-gold', onClick: function () { playTone('click', !sfxEnabled); setDioramaFocus('overview'); } }, '🚐 车队绘卷')
+                  h('div', { className: 'ac-mobile-only', style: { gap: 6, flexShrink: 0 } },
+                    h('button', { type: 'button', className: 'ac-btn ac-btn-sm', onClick: function () { playTone('click', !sfxEnabled); setWarTableNodeId(st.nodeId); } }, '🗺 舆图'),
+                    h('button', { type: 'button', className: 'ac-btn ac-btn-sm', onClick: function () { playTone('click', !sfxEnabled); setShowCodexModal(true); } }, '📖 见闻'),
+                    h('button', { type: 'button', className: 'ac-btn ac-btn-gold ac-btn-sm', onClick: function () { playTone('click', !sfxEnabled); setDioramaFocus('overview'); } }, '🚐 绘卷')
                   )
                 )
               )
             ),
 
-            // Active Encounter Strip (with impact shake + EnemyArtPlate + Crimson BrassCornerFiligree)
+            // Active Encounter Strip
             enc
               ? h('div', {
                   style: {
-                    position: 'relative', padding: '10px 20px',
+                    position: 'relative', padding: '11px 20px',
                     background: enc.isBoss ? '#221014' : '#1d1114',
                     borderBottom: '1px solid ' + (enc.isBoss ? '#8c383d' : '#632f33'),
                     flexShrink: 0
@@ -1388,16 +1957,16 @@ export const PLUGIN_VIEW_JS = `
                     h('div', { style: { display: 'flex', alignItems: 'flex-start', gap: 11, minWidth: 0, flex: '1 1 320px' } },
                       h(EnemyArtPlate, { ui: ui, templateId: enc.templateId, name: enc.name, isBoss: enc.isBoss, size: 'md' }),
                       h('div', { style: { minWidth: 0 } },
-                        h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#f3cbc8' } },
+                        h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, color: '#f3cbc8' } },
                           h('span', null, '第 ' + enc.round + ' 回合 · ' + enc.name),
-                          h('span', { style: { fontWeight: 400, color: '#b99694' } }, '(' + enc.subtitle + ')'),
-                          enc.suppressed ? h('span', { className: 'ac-mono ac-green', style: { fontSize: 11 } }, '· 已受压制') : null,
-                          enc.negotiable ? h('span', { className: 'ac-mono ac-gold', style: { fontSize: 11 } }, '· 可输入文本议和/贿赂') : null
+                          h('span', { style: { fontWeight: 400, color: '#b99694', fontSize: 13 } }, '(' + enc.subtitle + ')'),
+                          enc.suppressed ? h('span', { className: 'ac-mono ac-green', style: { fontSize: 12 } }, '· 已受压制') : null,
+                          enc.negotiable ? h('span', { className: 'ac-mono ac-gold', style: { fontSize: 12 } }, '· 可输入文本议和/贿赂') : null
                         ),
-                        h('div', { style: { fontSize: 11, color: '#cba9a6', marginTop: 3 } }, enc.trait + ' · 弱点提示：' + enc.weaknessHint)
+                        h('div', { style: { fontSize: 12.5, color: '#cba9a6', marginTop: 4 } }, enc.trait + ' · 弱点提示：' + enc.weaknessHint)
                       )
                     ),
-                    h('div', { style: { width: 190, flexShrink: 0 } },
+                    h('div', { style: { width: 196, flexShrink: 0 } },
                       StatGaugeBar('敌方战力生命', enc.hp, enc.maxHp, 5, 'crimson', enc.hp <= enc.maxHp * 0.35 ? '垂死' : enc.suppressed ? '受压' : '凶悍', true)
                     )
                   )
@@ -1405,19 +1974,17 @@ export const PLUGIN_VIEW_JS = `
               : null,
 
             // Chronicle Sub-header Filter Bar
-            h('div', { style: { padding: '7px 20px', borderBottom: '1px solid #3a3242', background: '#1c1826', flexShrink: 0 } },
+            h('div', { style: { padding: '8px 20px', borderBottom: '1px solid #3a3242', background: '#1c1826', flexShrink: 0 } },
               h('div', { className: 'ac-row', style: { maxWidth: 760, margin: '0 auto' } },
-                h('span', { className: 'ac-muted' }, '行会编年史 · 共 ' + rawChronicle.length + ' 条记录'),
-                h('div', { style: { display: 'flex', gap: 3, padding: 2, borderRadius: 6, background: '#241f2f', border: '1px solid #433a4c' } },
+                h('span', { className: 'ac-muted', style: { fontSize: 12.5 } }, '行会编年史 · 共 ' + rawChronicle.length + ' 条记录'),
+                h('div', { style: { display: 'flex', gap: 4, padding: 3, borderRadius: 6, background: '#241f2f', border: '1px solid #433a4c' } },
                   [['all', '全部'], ['narrative', '叙事对话'], ['ledger', '骰点账本']].map(function (f) {
                     var actF = chronicleFilter === f[0];
                     return h('button', {
                       key: f[0],
                       type: 'button',
-                      className: 'ac-btn',
+                      className: 'ac-btn ac-btn-sm',
                       style: {
-                        padding: '3px 9px',
-                        fontSize: 11,
                         borderColor: 'transparent',
                         background: actF ? '#362e42' : 'transparent',
                         color: actF ? '#faf3e2' : '#bfb4a2'
@@ -1432,7 +1999,7 @@ export const PLUGIN_VIEW_JS = `
             err
               ? h('div', { className: 'ac-err' },
                   h('span', null, '⚠ ' + err),
-                  h('button', { type: 'button', className: 'ac-btn', onClick: function () { setErr(''); } }, '关闭')
+                  h('button', { type: 'button', className: 'ac-btn ac-btn-sm', onClick: function () { setErr(''); } }, '关闭')
                 )
               : null,
 
@@ -1450,7 +2017,7 @@ export const PLUGIN_VIEW_JS = `
               },
                 h('div', { className: 'ac-chronicle-inner' },
                   visibleChronicle.length === 0 && !busy
-                    ? h('div', { className: 'ac-muted', style: { textAlign: 'center', padding: '40px 0' } }, '🧭 当前筛选条件下暂无编年史记录。')
+                    ? h('div', { className: 'ac-muted', style: { textAlign: 'center', padding: '40px 0', fontSize: 13.5 } }, '🧭 当前筛选条件下暂无编年史记录。')
                     : visibleChronicle.map(function (c, idx) {
                         var role = c.role || (c.kind === 'narration' ? 'narrator' : c.kind === 'speech' ? 'companion' : c.kind === 'dice_check' ? 'dice' : c.kind === 'system_receipt' ? 'rule' : c.kind) || 'narrator';
                         var spk = c.speaker || c.speakerName;
@@ -1461,25 +2028,25 @@ export const PLUGIN_VIEW_JS = `
                         var cardEl = null;
                         if (role === 'player') {
                           cardEl = h('div', { className: 'ac-entry ac-entry-player ac-anim-enter' },
-                            h('div', { className: 'ac-mono', style: { fontSize: 10, color: '#c4b49a', textAlign: 'right', marginBottom: 4 } }, '团长令谕 · ' + ts),
-                            h('div', { style: { fontSize: 13.5, color: '#faf3e2', whiteSpace: 'pre-wrap' } }, c.text)
+                            h('div', { className: 'ac-mono', style: { fontSize: 12, color: '#c4b49a', textAlign: 'right', marginBottom: 4 } }, '团长令谕 · ' + ts),
+                            h('div', { style: { fontSize: 15, color: '#faf3e2', lineHeight: 1.65, whiteSpace: 'pre-wrap' } }, c.text)
                           );
                         } else if (role === 'companion') {
                           var compObj = comps.find(function (x) { return x.id === c.companionId || x.name === spk; });
                           var pSrc = compObj ? ui.assetUrl(compObj.portraitFile) : (c.speakerPortrait || '');
                           cardEl = h('div', { className: 'ac-entry ac-entry-comp ac-anim-enter' },
                             pSrc
-                              ? h('img', { src: pSrc, alt: spk || '同伴', className: 'ac-portrait', style: { width: 42, height: 42 } })
-                              : h('div', { className: 'ac-disp ac-gold', style: { width: 42, height: 42, borderRadius: 6, border: '1px solid #4a4152', background: '#241f2c', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 } }, String(spk || '?').slice(0, 1)),
+                              ? h('img', { src: pSrc, alt: spk || '同伴', className: 'ac-portrait', style: { width: 44, height: 44 } })
+                              : h('div', { className: 'ac-disp ac-gold', style: { width: 44, height: 44, borderRadius: 6, border: '1px solid #4a4152', background: '#241f2c', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 } }, String(spk || '?').slice(0, 1)),
                             h('div', { style: { minWidth: 0, flex: 1 } },
                               h('div', { className: 'ac-row' },
                                 h('span', null,
-                                  h('strong', { style: { color: '#faf3e2', fontSize: 12.5 } }, spk || '同行者'),
-                                  c.tone ? h('span', { className: 'ac-gold', style: { marginLeft: 7, fontSize: 11 } }, '· ' + c.tone) : null
+                                  h('strong', { style: { color: '#faf3e2', fontSize: 14 } }, spk || '同行者'),
+                                  c.tone ? h('span', { className: 'ac-gold', style: { marginLeft: 7, fontSize: 12 } }, '· ' + c.tone) : null
                                 ),
-                                h('span', { className: 'ac-mono ac-muted', style: { fontSize: 10 } }, ts)
+                                h('span', { className: 'ac-mono ac-muted', style: { fontSize: 12 } }, ts)
                               ),
-                              h('div', { className: 'ac-chronicle-font', style: { marginTop: 5, fontSize: 13.5, color: '#efe7d6', lineHeight: 1.65, whiteSpace: 'pre-wrap' } }, '“' + c.text + '”')
+                              h('div', { className: 'ac-chronicle-font', style: { marginTop: 6, fontSize: 15.5, color: '#efe7d6', lineHeight: 1.7, whiteSpace: 'pre-wrap' } }, '“' + c.text + '”')
                             )
                           );
                         } else if (role === 'dice' && c.roll) {
@@ -1498,51 +2065,51 @@ export const PLUGIN_VIEW_JS = `
                                   DieFaceSvg(d1, false, roll.outcome === 'CRITICAL', true),
                                   typeof roll.droppedDie === 'number' ? DieFaceSvg(roll.droppedDie, true, false, false) : null
                                 ),
-                                h('div', { style: { fontSize: 12 } },
+                                h('div', { style: { fontSize: 13.5 } },
                                   h('strong', { style: { color: '#faf3e2' } }, (roll.statLabel || '机巧') + '检定'),
                                   h('span', { className: 'ac-mono', style: { marginLeft: 8, color: '#dfd5be' } },
                                     '(' + d0 + '+' + d1 + (roll.modifier >= 0 ? '+' + roll.modifier : roll.modifier) + ' = ' + roll.total + ' / 难度 ' + roll.dc + ')'
                                   )
                                 )
                               ),
-                              h('div', { className: 'ac-mono', style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5 } },
+                              h('div', { className: 'ac-mono', style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 } },
                                 h('strong', { style: { color: om.color } }, om.label),
-                                h('span', { className: 'ac-muted', style: { fontSize: 10 } }, ts)
+                                h('span', { className: 'ac-muted', style: { fontSize: 12 } }, ts)
                               )
                             ),
                             roll.consumedItemName
-                              ? h('div', { className: 'ac-mono ac-gold', style: { fontSize: 11 } }, '战术加成物品消耗：' + roll.consumedItemName)
+                              ? h('div', { className: 'ac-mono ac-gold', style: { fontSize: 12 } }, '战术加成物品消耗：' + roll.consumedItemName)
                               : null,
-                            c.text ? h('div', { style: { fontSize: 12, color: '#e6dec8', lineHeight: 1.6, whiteSpace: 'pre-wrap' } }, c.text) : null
+                            c.text ? h('div', { style: { fontSize: 13.5, color: '#e6dec8', lineHeight: 1.65, whiteSpace: 'pre-wrap' } }, c.text) : null
                           );
                         } else if (role === 'rejection') {
                           cardEl = h('div', { className: 'ac-entry ac-entry-reject ac-anim-enter' },
-                            h('div', { className: 'ac-row ac-mono ac-red', style: { fontSize: 11, marginBottom: 4 } },
+                            h('div', { className: 'ac-row ac-mono ac-red', style: { fontSize: 12, marginBottom: 4 } },
                               h('span', null, '⚠ 规则裁判驳回'),
                               h('span', null, ts)
                             ),
-                            h('div', { style: { lineHeight: 1.6, whiteSpace: 'pre-wrap' } }, c.text)
+                            h('div', { style: { fontSize: 13.5, lineHeight: 1.65, whiteSpace: 'pre-wrap' } }, c.text)
                           );
                         } else if (role === 'camp_drift') {
                           cardEl = h('div', { className: 'ac-entry ac-entry-drift ac-anim-enter' },
-                            h('div', { className: 'ac-row ac-mono ac-gold', style: { fontSize: 11, marginBottom: 4 } },
+                            h('div', { className: 'ac-row ac-mono ac-gold', style: { fontSize: 12, marginBottom: 4 } },
                               h('span', null, '🔥 营地暗流与过夜演化'),
                               h('span', null, ts)
                             ),
-                            h('div', { style: { color: '#e6dec8', lineHeight: 1.6, whiteSpace: 'pre-wrap' } }, c.text)
+                            h('div', { style: { fontSize: 13.5, color: '#e6dec8', lineHeight: 1.65, whiteSpace: 'pre-wrap' } }, c.text)
                           );
                         } else if (role === 'rule' || role === 'dice') {
                           cardEl = h('div', { className: 'ac-entry ac-entry-rule ac-anim-enter ac-row', style: { alignItems: 'baseline' } },
-                            h('span', { style: { lineHeight: 1.6, whiteSpace: 'pre-wrap', color: '#e3dac6' } }, '🧾 ' + c.text),
-                            h('span', { className: 'ac-mono ac-muted', style: { fontSize: 10, flexShrink: 0 } }, ts)
+                            h('span', { style: { fontSize: 13.5, lineHeight: 1.65, whiteSpace: 'pre-wrap', color: '#e3dac6' } }, '🧾 ' + c.text),
+                            h('span', { className: 'ac-mono ac-muted', style: { fontSize: 12, flexShrink: 0 } }, ts)
                           );
                         } else {
                           cardEl = h('article', { className: 'ac-entry ac-entry-narr ac-anim-enter' },
-                            h('div', { className: 'ac-row ac-mono', style: { fontSize: 11, color: '#b5aa98', marginBottom: 6 } },
+                            h('div', { className: 'ac-row ac-mono', style: { fontSize: 12, color: '#b5aa98', marginBottom: 6 } },
                               h('span', { className: 'ac-gold' }, '📖 ' + (spk || '走廊纪事')),
                               h('span', null, ts)
                             ),
-                            h('div', { className: 'ac-chronicle-font', style: { fontSize: 14.5, color: '#f5eddb', lineHeight: 1.7, whiteSpace: 'pre-wrap' } }, c.text)
+                            h('div', { className: 'ac-chronicle-font', style: { fontSize: 15.5, color: '#f5eddb', lineHeight: 1.72, whiteSpace: 'pre-wrap' } }, c.text)
                           );
                         }
 
@@ -1575,16 +2142,58 @@ export const PLUGIN_VIEW_JS = `
                 : null
             ),
 
-            // Active Dilemma Card OR Tactical Command Dock
+            // Collapsible Beginner Onboarding / Next-Step Guidance Bar
+            guidance && !guidanceDismissed
+              ? h('div', { className: 'ac-guidance-bar' },
+                  h('div', { className: 'ac-guidance-inner' },
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 260px' } },
+                      h('span', {
+                        className: 'ac-badge',
+                        style: {
+                          padding: '3px 8px',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          flexShrink: 0,
+                          background: guidance.tone === 'crimson' ? '#2c1518' : guidance.tone === 'emerald' ? '#142319' : '#2a2013',
+                          borderColor: guidance.tone === 'crimson' ? '#8c3d41' : guidance.tone === 'emerald' ? '#446b50' : '#785e36',
+                          color: guidance.tone === 'crimson' ? '#f5c7c4' : guidance.tone === 'emerald' ? '#bce3c4' : '#f0cb7f'
+                        }
+                      }, '💡 当下指引 · ' + guidance.badge),
+                      h('div', { style: { minWidth: 0 } },
+                        h('div', { style: { fontSize: 13.5, fontWeight: 600, color: '#f8f1e0', lineHeight: 1.4 } }, guidance.title),
+                        h('div', { style: { fontSize: 12, color: '#bdb19d', lineHeight: 1.4, marginTop: 2 } }, guidance.detail)
+                      )
+                    ),
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 } },
+                      guidance.cta
+                        ? h('button', {
+                            type: 'button',
+                            disabled: busy,
+                            className: 'ac-btn ac-btn-primary ac-btn-sm',
+                            onClick: function () { handleGuidanceCta(guidance.cta); }
+                          }, guidance.cta.label)
+                        : null,
+                      h('button', {
+                        type: 'button',
+                        title: '收起当下指引条（可在右上角系统菜单中重新打开）',
+                        className: 'ac-btn ac-btn-sm',
+                        onClick: toggleGuidanceBar
+                      }, '收起')
+                    )
+                  )
+                )
+              : null,
+
+            // Active Dilemma Card OR Grouped Command Dock
             dilemma
               ? h('div', { style: { position: 'relative', borderTop: '1px solid rgba(216,170,96,0.6)', background: '#1d1923', padding: '14px 20px', flexShrink: 0 } },
                   BrassCornerFiligree('brass'),
                   h('div', { style: { maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 10 } },
-                    h('div', { className: 'ac-row', style: { fontSize: 12 } },
+                    h('div', { className: 'ac-row', style: { fontSize: 13 } },
                       h('strong', { className: 'ac-gold' }, '⚖ ' + dilemma.title),
                       h('span', { className: 'ac-muted' }, dilemma.tag)
                     ),
-                    h('div', { style: { fontSize: 13.5, color: '#f4ecda', lineHeight: 1.65 } }, dilemma.prompt),
+                    h('div', { style: { fontSize: 15, color: '#f4ecda', lineHeight: 1.65 } }, dilemma.prompt),
                     h('div', { style: { display: 'flex', flexDirection: 'column', gap: 7 } },
                       (dilemma.choices || []).map(function (ch) {
                         return h('button', {
@@ -1592,10 +2201,10 @@ export const PLUGIN_VIEW_JS = `
                           type: 'button',
                           disabled: busy,
                           className: 'ac-card',
-                          style: { width: '100%', textAlign: 'left', cursor: 'pointer', background: '#16131b', borderColor: '#4a404c', padding: '10px 12px', color: '#f8f1e0', fontFamily: 'inherit' },
+                          style: { width: '100%', textAlign: 'left', cursor: 'pointer', background: '#16131b', borderColor: '#4a404c', padding: '11px 13px', color: '#f8f1e0', fontFamily: 'inherit' },
                           onClick: function () { act('resolve_dilemma', { choiceId: ch.id }, 'dice'); }
                         },
-                          h('div', { style: { fontSize: 12.5, fontWeight: 700 } }, ch.label),
+                          h('div', { style: { fontSize: 14, fontWeight: 700 } }, ch.label),
                           h('div', { className: 'ac-mono ac-muted', style: { marginTop: 3 } }, ch.consequenceHint)
                         );
                       })
@@ -1605,7 +2214,7 @@ export const PLUGIN_VIEW_JS = `
               : h('div', { className: 'ac-composer-dock' },
                   h('div', { className: 'ac-dock-inner' },
                     (hoverHint || enc)
-                      ? h('div', { className: 'ac-mono', style: { fontSize: 11, color: '#b8ae9c', minHeight: 18, display: 'flex', alignItems: 'center', gap: 6 } },
+                      ? h('div', { className: 'ac-mono', style: { fontSize: 12, color: '#b8ae9c', minHeight: 20, display: 'flex', alignItems: 'center', gap: 6 } },
                           h('span', { className: 'ac-gold', style: { flexShrink: 0 } }, '战术预判:'),
                           h('span', { style: { color: '#dcd2bd', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } },
                             hoverHint || '悬停或聚焦下方行动按钮，查看伤害、法术位或物资消耗细节'
@@ -1613,52 +2222,209 @@ export const PLUGIN_VIEW_JS = `
                         )
                       : null,
 
-                    h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
-                      enc
+                    h('div', { className: 'ac-popover-wrap', style: { display: 'flex', flexWrap: 'wrap', gap: 7, width: '100%' } },
+                      combatGroups
                         ? [
-                            h('button', Object.assign({ key: 'strike', type: 'button', disabled: busy, className: 'ac-btn ac-btn-danger', onClick: function () { act('skirmish', { kind: 'strike' }, 'sword'); } }, hoverBind('2d6 武力协同强攻 · 命中造成 6~11 点伤害；大成功可顺势压制敌人')), '⚔ 协同强攻（2d6武力）'),
-                            aldricPres ? h('button', Object.assign({ key: 'sw', type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold', onClick: function () { act('skirmish', { kind: 'shield_wall' }, 'click'); } }, hoverBind('奥德里克架起塔盾 · 本回合获得守备减伤并压制敌方攻势')), '🛡 奥德里克·重盾护阵') : null,
-                            kaelPres ? h('button', Object.assign({ key: 'snipe', type: 'button', disabled: busy, className: 'ac-btn ac-btn-emerald', onClick: function () { act('skirmish', { kind: 'snipe' }, 'sword'); } }, hoverBind('消耗 1 枚镀银弩矢 · 高精度远程穿透打击（克制怕银弱点目标）')), '🎯 凯尔·冷箭狙杀（矢 ' + kaelPres.ammo + '）') : null,
-                            miraPres ? h('button', Object.assign({ key: 'anvil', type: 'button', disabled: busy, className: 'ac-btn', style: { borderColor: '#69483b', background: '#241814', color: '#f4dec8' }, onClick: function () { act('skirmish', { kind: 'anvil_smash' }, 'sword'); } }, hoverBind('米拉挥动重锻锤猛击 · 震碎护甲并强制压制敌方一回合')), '🔨 米拉·铁锤破甲') : null,
-                            baronPres ? h('button', Object.assign({ key: 'shovel', type: 'button', disabled: busy, className: 'ac-btn', style: { borderColor: '#524942', background: '#1d1a17', color: '#e8dfd2' }, onClick: function () { act('skirmish', { kind: 'shovel_rend' }, 'sword'); } }, hoverBind('巴隆掘墓铁锹重劈 · 专攻尸鬼与不死族关节要害')), '巴隆·铁锹破防') : null,
-                            anyCasterPres ? h('button', Object.assign({ key: 'cantrip', type: 'button', disabled: busy, className: 'ac-btn ac-btn-azure', onClick: function () { act('skirmish', { kind: 'cantrip' }, 'spell'); } }, hoverBind('0 环戏法不消耗法术位 · 稳定造成轻度奥术/圣光伤害')), anyCasterPres.name + '·0环戏法') : null,
-                            readyCaster ? h('button', Object.assign({ key: 'sp', type: 'button', disabled: busy, className: 'ac-btn ac-btn-azure', onClick: function () { act('skirmish', { kind: 'spell' }, 'spell'); } }, hoverBind('消耗 1 个 1 环法术位 · 爆发奥术/圣火重创并克制灵体目标')), '✦ 1环曳光圣击（位 ' + readyCaster.spellSlots + '）') : null,
-                            readyCaster ? h('button', Object.assign({ key: 'sph', type: 'button', disabled: busy, className: 'ac-btn ac-btn-emerald', onClick: function () { act('skirmish', { kind: 'spell_heal' }, 'heal'); } }, hoverBind('消耗 1 个 1 环法术位 · 立即治疗主角与重伤同伴')), '💚 1环疗伤真言') : null,
-                            hasShieldAlch ? h('button', Object.assign({ key: 'csa', type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold', onClick: function () { act('skirmish', { kind: 'combo_shield_alchemist' }, 'spell'); } }, hoverBind('合击·盾护淬火：消耗维斯佩拉 1 法术位，造成 16+学识 高额伤害并同时护阵+压制+士气 +4')), '✦ 合击·盾护淬火') : null,
-                            hasForgeSilver ? h('button', Object.assign({ key: 'cfs', type: 'button', disabled: busy, className: 'ac-btn ac-btn-emerald', onClick: function () { act('skirmish', { kind: 'combo_forge_silver' }, 'sword'); } }, hoverBind('合击·破甲穿心矢：消耗 1 枚弩矢，米拉震开甲胄配合凯尔穿透点射造成 18+武力 伤害并压制')), '🎯 合击·破甲穿心矢') : null,
-                            hasVigilSpade ? h('button', Object.assign({ key: 'cvs', type: 'button', disabled: busy, className: 'ac-btn ac-btn-azure', onClick: function () { act('skirmish', { kind: 'combo_vigil_spade' }, 'heal'); } }, hoverBind('合击·安魂净葬（0消耗）：瑟拉与巴隆夹击敌阵，同时在场全员回血 +6、压力 -5')), '💚 合击·安魂净葬') : null,
-                            (invMap.scroll_fireball || 0) > 0 ? h('button', Object.assign({ key: 'scr', type: 'button', disabled: busy, className: 'ac-btn', style: { borderColor: '#9e532b', background: '#2e180e', color: '#fce0c7' }, onClick: function () { act('skirmish', { kind: 'scroll_fireball' }, 'scroll'); } }, hoverBind('焚毁 1 张火球术残卷 · 造成巨额烈焰范围伤害并压制首领')),
-                              h(ItemArtPlate, { ui: ui, itemId: 'scroll_fireball', name: '火球术残卷', size: 'xs', category: 'tactical' }),
-                              '焚毁火球术残卷（×' + invMap.scroll_fireball + '）'
-                            ) : null,
-                            (invMap.fire_oil || 0) > 0 ? h('button', Object.assign({ key: 'oil', type: 'button', disabled: busy, className: 'ac-btn', style: { borderColor: '#6e4a2b', background: '#261a12', color: '#f4dfb6' }, onClick: function () { act('skirmish', { kind: 'fire_oil' }, 'scroll'); } }, hoverBind('消耗 1 瓶火油 · 灼烧敌人并触发畏火弱点双倍压制')),
-                              h(ItemArtPlate, { ui: ui, itemId: 'fire_oil', name: '封蜡火油瓶', size: 'xs', category: 'tactical' }),
-                              '投掷火油（×' + invMap.fire_oil + '）'
-                            ) : null,
-                            (invMap.smoke_powder || 0) > 0 ? h('button', Object.assign({ key: 'smk', type: 'button', disabled: busy, className: 'ac-btn', onClick: function () { act('skirmish', { kind: 'smoke_powder' }, 'click'); } }, hoverBind('消耗 1 袋石灰粉 · 致盲敌人并压制其本回合攻势')),
-                              h(ItemArtPlate, { ui: ui, itemId: 'smoke_powder', name: '致盲石灰粉', size: 'xs', category: 'tactical' }),
-                              '撒石灰粉（×' + invMap.smoke_powder + '）'
-                            ) : null,
-                            h('button', Object.assign({ key: 'ret', type: 'button', disabled: busy, className: 'ac-btn', onClick: function () { act('skirmish', { kind: 'retreat' }, 'dice'); } }, hoverBind('2d6 诡诈掩护撤离 · 脱离本次遭遇战（可能擦伤大篷车）')), '掩护撤退')
+                            combatGroups.pinned.map(function (item) {
+                              var isRec = item.isWeaknessCounter || Boolean(guidance && guidance.highlightKey === item.action);
+                              var cls = 'ac-btn ' + (item.btnCls || '') + (isRec ? ' ac-btn-recommended' : '');
+                              return h('button', Object.assign({
+                                key: item.action,
+                                type: 'button',
+                                disabled: busy,
+                                className: cls,
+                                style: item.btnStyle || undefined,
+                                onClick: function () { setOpenDockGroup(null); act('skirmish', { kind: item.action }, item.sfx); }
+                              }, hoverBind(item.hint)),
+                                item.itemIconId ? h(ItemArtPlate, { ui: ui, itemId: item.itemIconId, name: item.itemName || item.label, size: 'xs', category: 'tactical' }) : null,
+                                h('span', null, item.action === 'strike' ? '⚔ 协同强攻（2d6武力）' : item.label),
+                                item.isWeaknessCounter ? h('span', { className: 'ac-weakness-badge' }, '克制弱点') : null
+                              );
+                            }),
+
+                            combatGroups.companionSkills.length > 0
+                              ? h('div', { key: 'grp_skills', className: 'ac-popover-wrap' },
+                                  h('button', {
+                                    type: 'button',
+                                    className: 'ac-btn',
+                                    onClick: function () {
+                                      playTone('click', !sfxEnabled);
+                                      setSysMenuOpen(false);
+                                      setOpenDockGroup(function (v) { return v === 'skills' ? null : 'skills'; });
+                                    }
+                                  }, '同伴战技 (' + combatGroups.companionSkills.length + ') ▾'),
+                                  openDockGroup === 'skills'
+                                    ? h('div', { className: 'ac-popover-menu ac-anim-pop' },
+                                        combatGroups.companionSkills.map(function (item) {
+                                          return h('button', Object.assign({
+                                            key: item.action,
+                                            type: 'button',
+                                            disabled: busy,
+                                            className: 'ac-popover-item',
+                                            onClick: function () { setOpenDockGroup(null); act('skirmish', { kind: item.action }, item.sfx); }
+                                          }, hoverBind(item.hint)),
+                                            h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.label),
+                                            item.isWeaknessCounter ? h('span', { className: 'ac-weakness-badge' }, '克制') : null
+                                          );
+                                        })
+                                      )
+                                    : null
+                                )
+                              : null,
+
+                            combatGroups.combosAndItems.length > 0
+                              ? h('div', { key: 'grp_items', className: 'ac-popover-wrap' },
+                                  h('button', {
+                                    type: 'button',
+                                    className: 'ac-btn ac-btn-gold',
+                                    onClick: function () {
+                                      playTone('click', !sfxEnabled);
+                                      setSysMenuOpen(false);
+                                      setOpenDockGroup(function (v) { return v === 'items' ? null : 'items'; });
+                                    }
+                                  }, '道具与合击 (' + combatGroups.combosAndItems.length + ') ▾'),
+                                  openDockGroup === 'items'
+                                    ? h('div', { className: 'ac-popover-menu ac-anim-pop' },
+                                        combatGroups.combosAndItems.map(function (item) {
+                                          return h('button', Object.assign({
+                                            key: item.action,
+                                            type: 'button',
+                                            disabled: busy,
+                                            className: 'ac-popover-item',
+                                            onClick: function () { setOpenDockGroup(null); act('skirmish', { kind: item.action }, item.sfx); }
+                                          }, hoverBind(item.hint)),
+                                            h('span', { style: { display: 'flex', alignItems: 'center', gap: 7, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+                                              item.itemIconId ? h(ItemArtPlate, { ui: ui, itemId: item.itemIconId, name: item.itemName || item.label, size: 'xs', category: 'tactical' }) : null,
+                                              item.label
+                                            ),
+                                            item.isWeaknessCounter ? h('span', { className: 'ac-weakness-badge' }, '克制') : null
+                                          );
+                                        })
+                                      )
+                                    : null
+                                )
+                              : null,
+
+                            h('div', { key: 'grp_retreat', className: 'ac-popover-wrap' },
+                              h('button', {
+                                type: 'button',
+                                className: 'ac-btn',
+                                onClick: function () {
+                                  playTone('click', !sfxEnabled);
+                                  setSysMenuOpen(false);
+                                  setOpenDockGroup(function (v) { return v === 'retreat' ? null : 'retreat'; });
+                                }
+                              }, '撤退与议和 ▾'),
+                              openDockGroup === 'retreat'
+                                ? h('div', { className: 'ac-popover-menu ac-anim-pop' },
+                                    h('button', Object.assign({
+                                      type: 'button',
+                                      disabled: busy,
+                                      className: 'ac-popover-item',
+                                      onClick: function () { setOpenDockGroup(null); act('skirmish', { kind: 'retreat' }, 'dice'); }
+                                    }, hoverBind(combatGroups.retreatAction.hint)),
+                                      h('span', null, '掩护撤退')
+                                    ),
+                                    sugChoices.length > 0 ? h('div', { style: { borderTop: '1px solid #322b3b', margin: '3px 0' } }) : null,
+                                    sugChoices.map(function (ch, idx) {
+                                      return h('button', Object.assign({
+                                        key: 'csug_' + idx,
+                                        type: 'button',
+                                        disabled: busy,
+                                        className: 'ac-popover-item',
+                                        onClick: function () { setOpenDockGroup(null); sendChat(ch.intentText || ch.label); }
+                                      }, hoverBind('自由叙事建议：' + (ch.intentText || ch.label))),
+                                        h('span', null, ch.label)
+                                      );
+                                    })
+                                  )
+                                : null
+                            )
                           ]
                         : [
-                            h('button', Object.assign({ key: 'exp', type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold', onClick: function () { act('explore', {}, 'dice'); } }, hoverBind('消耗 2 小时 · 搜寻当地战利品或触发道路抉择与伏击遭遇')), '🧭 探索搜刮（2h）'),
-                            h('button', Object.assign({ key: 'sr', type: 'button', disabled: busy, className: 'ac-btn', onClick: function () { act('short_rest', {}, 'heal'); } }, hoverBind('消耗 2 小时 · 优先使用 1 份口粮，全队恢复生命并舒缓压力')), '☕ 原地短休（2h）'),
-                            h('button', Object.assign({ key: 'cr', type: 'button', disabled: busy, className: 'ac-btn', onClick: function () { act('camp_rest', {}, 'coin'); } }, hoverBind('消耗 8 小时及每日口粮薪水 · 重置法术位、修车并触发营地异动')), '🔥 扎营长休（8h）'),
-                            (st.sceneMode === 'camp' && (st.lastCampActionDay || 0) < (st.day || 1) && st.caravan.rations >= 2)
-                              ? h('button', Object.assign({ key: 'cf', type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold', onClick: function () { act('camp_feast', {}, 'coin'); } }, hoverBind('消耗 2 份口粮 · 提振士气、降低压力并增进全体同伴信任')), '🍷 篝火分酒（-2口粮）')
-                              : null
-                          ],
-                      (st.suggestedChoices || []).map(function (ch, i) {
-                        return h('button', Object.assign({
-                          key: 'sug_' + i,
-                          type: 'button',
-                          disabled: busy || st.screen === 'GAME_OVER',
-                          className: 'ac-btn',
-                          style: { borderColor: '#3e3547', background: '#221d2b' },
-                          onClick: function () { sendChat(ch.intentText || ch.label); }
-                        }, hoverBind('AI 叙事引导：' + (ch.intentText || ch.label))), ch.label);
-                      })
+                            h('button', Object.assign({
+                              key: 'exp',
+                              type: 'button',
+                              disabled: busy,
+                              className: 'ac-btn ac-btn-gold' + (guidance && guidance.highlightKey === 'explore' ? ' ac-btn-recommended' : ''),
+                              onClick: function () { setOpenDockGroup(null); act('explore', {}, 'dice'); }
+                            }, hoverBind('消耗 2 小时 · 搜寻当地战利品或触发道路抉择与伏击遭遇')), '🧭 探索搜刮（2h）'),
+
+                            preferCampRest
+                              ? h('button', Object.assign({
+                                  key: 'cr_pri',
+                                  type: 'button',
+                                  disabled: busy,
+                                  className: 'ac-btn' + (guidance && guidance.highlightKey === 'camp_rest' ? ' ac-btn-recommended' : ''),
+                                  onClick: function () { setOpenDockGroup(null); act('camp_rest', {}, 'coin'); }
+                                }, hoverBind('消耗 8 小时及每日口粮薪水 · 重置法术位、修车并触发营地异动')), '🔥 扎营长休（8h）')
+                              : h('button', Object.assign({
+                                  key: 'sr_pri',
+                                  type: 'button',
+                                  disabled: busy,
+                                  className: 'ac-btn' + (guidance && guidance.highlightKey === 'short_rest' ? ' ac-btn-recommended' : ''),
+                                  onClick: function () { setOpenDockGroup(null); act('short_rest', {}, 'heal'); }
+                                }, hoverBind('消耗 2 小时 · 优先使用 1 份口粮，全队恢复生命并舒缓压力')), '☕ 原地短休（2h）'),
+
+                            primarySuggested
+                              ? h('button', Object.assign({
+                                  key: 'sug0',
+                                  type: 'button',
+                                  disabled: busy || st.screen === 'GAME_OVER',
+                                  className: 'ac-btn',
+                                  style: { borderColor: '#453b50', background: '#221d2b' },
+                                  onClick: function () { setOpenDockGroup(null); sendChat(primarySuggested.intentText || primarySuggested.label); }
+                                }, hoverBind('剧情建议：' + (primarySuggested.intentText || primarySuggested.label))), primarySuggested.label)
+                              : null,
+
+                            h('div', { key: 'grp_more', className: 'ac-popover-wrap' },
+                              h('button', {
+                                type: 'button',
+                                className: 'ac-btn',
+                                onClick: function () {
+                                  playTone('click', !sfxEnabled);
+                                  setSysMenuOpen(false);
+                                  setOpenDockGroup(function (v) { return v === 'more' ? null : 'more'; });
+                                }
+                              }, '更多行动 ▾'),
+                              openDockGroup === 'more'
+                                ? h('div', { className: 'ac-popover-menu ac-anim-pop' },
+                                    !preferCampRest
+                                      ? h('button', Object.assign({
+                                          type: 'button',
+                                          disabled: busy,
+                                          className: 'ac-popover-item',
+                                          onClick: function () { setOpenDockGroup(null); act('camp_rest', {}, 'coin'); }
+                                        }, hoverBind('消耗 8 小时及每日口粮薪水 · 重置法术位、修车并触发营地异动')), h('span', null, '🔥 扎营长休（8h）'))
+                                      : h('button', Object.assign({
+                                          type: 'button',
+                                          disabled: busy,
+                                          className: 'ac-popover-item',
+                                          onClick: function () { setOpenDockGroup(null); act('short_rest', {}, 'heal'); }
+                                        }, hoverBind('消耗 2 小时 · 优先使用 1 份口粮，全队恢复生命并舒缓压力')), h('span', null, '☕ 原地短休（2h）')),
+                                    campFeastAvailable
+                                      ? h('button', Object.assign({
+                                          type: 'button',
+                                          disabled: busy,
+                                          className: 'ac-popover-item',
+                                          style: { color: '#f5dfb4' },
+                                          onClick: function () { setOpenDockGroup(null); act('camp_feast', {}, 'coin'); }
+                                        }, hoverBind('消耗 2 份口粮 · 提振士气、降低压力并增进全体同伴信任')), h('span', null, '🍷 篝火分酒（-2口粮）'))
+                                      : null,
+                                    extraSuggested.length > 0 ? h('div', { style: { borderTop: '1px solid #322b3b', margin: '3px 0' } }) : null,
+                                    extraSuggested.map(function (ch, idx) {
+                                      return h('button', Object.assign({
+                                        key: 'msug_' + idx,
+                                        type: 'button',
+                                        disabled: busy || st.screen === 'GAME_OVER',
+                                        className: 'ac-popover-item',
+                                        onClick: function () { setOpenDockGroup(null); sendChat(ch.intentText || ch.label); }
+                                      }, hoverBind('剧情建议：' + (ch.intentText || ch.label))), h('span', null, ch.label));
+                                    })
+                                  )
+                                : null
+                            )
+                          ]
                     ),
 
                     h('div', { className: 'ac-input-row' },
@@ -1770,11 +2536,11 @@ export const PLUGIN_VIEW_JS = `
         h('div', { className: 'ac-card ac-card-gold', style: { maxWidth: 500, width: '100%', padding: 24, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center' } },
           BrassCornerFiligree('brass'),
           h('img', { src: props.ui.assetUrl('cover/ensemble.jpg'), alt: '灰轮行会封面', style: { width: 170, aspectRatio: '3 / 4', objectFit: 'cover', borderRadius: 8, border: '1px solid #8a6c40' } }),
-          h('div', { className: 'ac-disp ac-gold', style: { fontSize: 20, fontWeight: 700 } }, '灰轮行会 · THE ASHEN CARAVAN'),
-          h('div', { className: 'ac-muted', style: { lineHeight: 1.65, fontSize: 12 } }, '程序主导型暗黑奇幻车载生存 RPG：全屏三栏战棋沙盘、2.5D 大篷车绘卷、6 位同伴排班与秘密阶梯、手绘大舆图与 2d6 真骰规则引擎。'),
+          h('div', { className: 'ac-disp ac-gold', style: { fontSize: 21, fontWeight: 700 } }, '灰轮行会 · THE ASHEN CARAVAN'),
+          h('div', { className: 'ac-muted', style: { lineHeight: 1.65, fontSize: 13.5 } }, '暗黑奇幻车载生存 RPG：全屏三栏战棋沙盘、2.5D 大篷车绘卷、6 位同伴排班与秘密阶梯、手绘大舆图与 2d6 规则引擎。'),
           h('div', { style: { display: 'flex', gap: 10, width: '100%' } },
             h('button', { type: 'button', className: 'ac-btn', style: { flex: 1 }, onClick: exitToTavern }, '返回酒馆'),
-            h('button', { type: 'button', disabled: props.busy, className: 'ac-btn ac-btn-primary', style: { flex: 2, padding: '10px 14px' }, onClick: function () { props.start(); } }, props.busy ? '正在启程…' : '进入灰轮行会沙盘')
+            h('button', { type: 'button', disabled: props.busy, className: 'ac-btn ac-btn-primary', style: { flex: 2, padding: '11px 14px' }, onClick: function () { props.start(); } }, props.busy ? '正在启程…' : '进入灰轮行会沙盘')
           )
         )
       );
@@ -1814,7 +2580,7 @@ export const PLUGIN_VIEW_JS = `
       }, [ui, gameId]);
 
       if (!gameId) {
-        return h('div', { className: 'ac-root ac-card', style: { padding: 11 } },
+        return h('div', { className: 'ac-root ac-card', style: { padding: 12 } },
           h('span', { className: 'ac-muted' }, '灰轮行会 · 等待会话就绪…')
         );
       }
@@ -1822,7 +2588,7 @@ export const PLUGIN_VIEW_JS = `
         return h('div', { className: 'ac-root ac-err' }, '状态同步异常：' + errText);
       }
       if (!proj || !proj.state) {
-        return h('div', { className: 'ac-root ac-card', style: { padding: 11 } },
+        return h('div', { className: 'ac-root ac-card', style: { padding: 12 } },
           h('span', { className: 'ac-gold' }, '灰轮行会正在同步最新车队快照…')
         );
       }
@@ -1836,20 +2602,20 @@ export const PLUGIN_VIEW_JS = `
           .catch(function () {})
           .finally(function () { setBusy(false); });
       }
-      return h('div', { className: 'ac-root ac-card', style: { padding: 11, display: 'flex', flexDirection: 'column', gap: 8 } },
+      return h('div', { className: 'ac-root ac-card', style: { padding: 12, display: 'flex', flexDirection: 'column', gap: 9 } },
         h('div', { className: 'ac-row' },
-          h('strong', { className: 'ac-gold' }, '灰轮行会 · ' + node.name),
+          h('strong', { className: 'ac-gold', style: { fontSize: 13.5 } }, '灰轮行会 · ' + node.name),
           h('span', { className: 'ac-mono ac-muted' }, '第 ' + st.day + ' 天 ' + pad2(st.hour) + ':00')
         ),
-        h('div', { className: 'ac-mono', style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 11 } },
+        h('div', { className: 'ac-mono', style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 12.5 } },
           h('div', null, '钱袋: ' + st.caravan.gold + 'G'),
           h('div', null, '口粮/燃料: ' + st.caravan.rations + ' / ' + st.caravan.fuel),
           h('div', null, '车体: ' + st.caravan.hull + '/' + st.caravan.maxHull),
           h('div', null, '士气: ' + st.caravan.morale + '/100')
         ),
-        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 5 } },
-          h('button', { type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold', onClick: function () { quickAct('explore'); } }, '🧭 探索 (2h)'),
-          h('button', { type: 'button', disabled: busy, className: 'ac-btn', onClick: function () { quickAct('camp_rest'); } }, '🔥 扎营长休')
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
+          h('button', { type: 'button', disabled: busy, className: 'ac-btn ac-btn-gold ac-btn-sm', onClick: function () { quickAct('explore'); } }, '🧭 探索 (2h)'),
+          h('button', { type: 'button', disabled: busy, className: 'ac-btn ac-btn-sm', onClick: function () { quickAct('camp_rest'); } }, '🔥 扎营长休')
         )
       );
     }

@@ -301,12 +301,12 @@ function InteractiveParchmentMap({
                   : 'bg-[#110f14]/88 border-[#3b3332] text-[#ede3ce] group-hover:border-[#c89b54]'
               }`}
             >
-              <div className={`${large ? 'text-[11px]' : 'text-[10px]'} font-semibold leading-tight`}>
+              <div className={`${large ? 'text-xs' : 'text-xs'} font-semibold leading-tight`}>
                 {node.name}
               </div>
               <div
                 className={`${
-                  large ? 'text-[10px]' : 'text-[9px]'
+                  large ? 'text-xs' : 'text-[11px]'
                 } font-data leading-tight mt-0.5 ${
                   isCurrent
                     ? 'text-[#e6c27a]'
@@ -346,18 +346,18 @@ export function AtlasMap({
 
   return (
     <div className="rounded-lg border border-[#4c403c] bg-[#1a1622] overflow-hidden">
-      <div className="px-3 py-2 border-b border-[#342c3b] bg-[#201b29] flex items-center justify-between gap-2 text-[11px] text-[#cfc5b0]">
-        <span className="truncate">碎疆走廊手绘舆图</span>
+      <div className="px-3.5 py-2.5 border-b border-[#342c3b] bg-[#201b29] flex items-center justify-between gap-2 text-xs text-[#cfc5b0]">
+        <span className="truncate font-medium">碎疆走廊手绘舆图</span>
         <div className="flex items-center gap-2.5 shrink-0">
           <span className="font-data text-[#e0b86b] whitespace-nowrap">{current.name}</span>
           {onExpand && (
             <button
               type="button"
               onClick={onExpand}
-              className="flex items-center gap-1 text-[#f0cb7f] hover:text-[#faf3e2] cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1 py-1 px-2 rounded border border-[#5e4d3a] bg-[#261f1a] text-[13px] text-[#f0cb7f] hover:text-[#faf3e2] hover:border-[#e0b86b] cursor-pointer whitespace-nowrap transition-colors"
             >
-              <Maximize2 className="w-3 h-3" />
-              <span>展开舆图</span>
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>放大舆图</span>
             </button>
           )}
         </div>
@@ -372,10 +372,10 @@ export function AtlasMap({
       />
 
       {/* Quick selected node action strip */}
-      <div className="px-3 py-2.5 border-t border-[#342c3b] bg-[#201b29] flex items-center justify-between gap-2 text-xs">
+      <div className="px-3.5 py-3 border-t border-[#342c3b] bg-[#201b29] flex items-center justify-between gap-2 text-[13px]">
         <div className="min-w-0">
           <div className="font-semibold text-[#f8f1e0] truncate">{selected.name}</div>
-          <div className="text-[11px] text-[#b5aa98] truncate font-data">
+          <div className="text-xs text-[#b5aa98] truncate font-data">
             {selected.id === current.id
               ? '车队当前驻扎于此'
               : `行军约 ${hours} 小时 · 需燃料 ×${fuelCost}`}
@@ -386,7 +386,7 @@ export function AtlasMap({
             type="button"
             disabled={!canTravel || fuelAvailable < fuelCost}
             onClick={() => onTravelNode(selected.id)}
-            className="py-1.5 px-3 rounded border border-[#e0b86b]/70 bg-[#c89b54]/22 hover:bg-[#c89b54]/35 disabled:opacity-40 text-xs text-[#faf3e2] cursor-pointer whitespace-nowrap shrink-0"
+            className="py-2 px-3.5 rounded border border-[#e0b86b]/70 bg-[#c89b54]/22 hover:bg-[#c89b54]/35 disabled:opacity-40 text-[13px] font-medium text-[#faf3e2] cursor-pointer whitespace-nowrap shrink-0"
           >
             拔营前往
           </button>
@@ -460,10 +460,10 @@ export function WarTableMapModal({
           <div className="flex items-center gap-2.5 min-w-0">
             <Compass className="w-5 h-5 text-[#e0b86b] shrink-0" />
             <div className="min-w-0">
-              <div className="font-display text-base md:text-lg font-bold text-[#faf3e2] truncate">
+              <div className="font-display text-lg font-bold text-[#faf3e2] truncate">
                 碎疆走廊战略沙盘舆图
               </div>
-              <div className="text-[11px] font-data text-[#b8ae9c] truncate">
+              <div className="text-xs font-data text-[#b8ae9c] truncate">
                 当前驻扎：{current.name} · 车队燃料余量 ×{fuelAvailable}
                 {hasForcedMarch ? ' · 已掌握夜行急行军（省燃料）' : ''}
               </div>
@@ -473,9 +473,9 @@ export function WarTableMapModal({
           <button
             type="button"
             onClick={onClose}
-            className="py-1.5 px-3 rounded border border-[#4a3f4f] bg-[#231d2c] hover:border-[#e0b86b] text-xs text-[#f0e7d5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            className="py-2 px-3.5 rounded border border-[#4a3f4f] bg-[#231d2c] hover:border-[#e0b86b] text-[13px] text-[#f0e7d5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
             <span>收起舆图</span>
           </button>
         </div>
@@ -499,18 +499,18 @@ export function WarTableMapModal({
             </div>
 
             {/* Cartographic Legend with engraved diamond & icon badges (no flat circles) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#bfb4a2] px-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#bfb4a2] px-1">
               <div className="flex flex-wrap items-center gap-4">
                 <span className="flex items-center gap-1.5">
-                  <Flag className="w-3 h-3 text-[#f7d88c]" />
+                  <Flag className="w-3.5 h-3.5 text-[#f7d88c]" />
                   <span>车队驻地</span>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Store className="w-3 h-3 text-[#84ba92]" />
+                  <Store className="w-3.5 h-3.5 text-[#84ba92]" />
                   <span>商路集镇</span>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Skull className="w-3 h-3 text-[#e07670]" />
+                  <Skull className="w-3.5 h-3.5 text-[#e07670]" />
                   <span>高危禁区</span>
                 </span>
                 <span className="flex items-center gap-1.5">
@@ -540,7 +540,7 @@ export function WarTableMapModal({
                   className="w-full h-full object-cover object-center brightness-[1.12] contrast-[1.05]"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-xs text-[#9c9282]">
+                <div className="w-full h-full flex items-center justify-center text-sm text-[#9c9282]">
                   {selected.name}
                 </div>
               )}
@@ -550,10 +550,10 @@ export function WarTableMapModal({
                   <div className="font-display text-lg font-bold text-[#faf3e2] leading-tight">
                     {selected.name}
                   </div>
-                  <div className="text-[11px] text-[#e3d9c3]">{selected.subtitle}</div>
+                  <div className="text-xs text-[#e3d9c3]">{selected.subtitle}</div>
                 </div>
                 <span
-                  className={`text-[11px] font-data whitespace-nowrap ${
+                  className={`text-xs font-data whitespace-nowrap ${
                     selected.danger >= 3
                       ? 'text-[#eb837d]'
                       : selected.danger === 2
@@ -575,22 +575,22 @@ export function WarTableMapModal({
               statusText={selected.danger === 1 ? '相对安稳' : selected.danger === 2 ? '戒备行军' : '凶险死地'}
             />
 
-            <p className="text-xs text-[#cfc5b0] leading-relaxed">{selected.desc}</p>
+            <p className="text-[13.5px] text-[#cfc5b0] leading-[1.65]">{selected.desc}</p>
 
             {/* Expected Loot / Market Arbitrage Intel with Item Thumbnails */}
             {selected.lootPool.length > 0 && (
               <div className="p-3 rounded-md bg-[#18141c] border border-[#2c2530] space-y-2">
-                <div className="text-[11px] font-semibold text-[#d7ccb8]">
+                <div className="text-xs font-semibold text-[#d7ccb8]">
                   当地常见产出与探索物资
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {selected.lootPool.map((lootId) => (
                     <div
                       key={lootId}
-                      className="flex items-center gap-1.5 pr-2 py-0.5 pl-0.5 rounded bg-[#110f14] border border-[#2a242d]"
+                      className="flex items-center gap-1.5 pr-2.5 py-0.5 pl-0.5 rounded bg-[#110f14] border border-[#2a242d]"
                     >
                       <ItemArtPlate itemId={lootId} name={lootId} size="sm" />
-                      <span className="text-[11px] text-[#d8ceb8]">
+                      <span className="text-xs text-[#d8ceb8]">
                         {ITEM_NAMES[lootId] ||
                           (lootId === 'rations'
                             ? '行军口粮'
@@ -622,11 +622,11 @@ export function WarTableMapModal({
 
             {selected.hasMarket && (
               <div className="p-3 rounded-md bg-[#19151c] border border-[#322c35] space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#7db388]">
+                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#7db388]">
                   <Store className="w-3.5 h-3.5" />
                   <span>行商物价与套利风声</span>
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-data">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-data">
                   {marketEntries.map(([itemId, mult]) => {
                     const pct = Math.round((mult - 1) * 100);
                     return (
@@ -649,7 +649,7 @@ export function WarTableMapModal({
                 {selectedContracts.map((ct) => (
                   <div
                     key={ct.id}
-                    className={`p-2.5 rounded-md border text-xs space-y-1 ${
+                    className={`p-3 rounded-md border text-[13px] space-y-1 ${
                       ct.spawnsBossId
                         ? 'bg-[#211316] border-[#78393e]'
                         : 'bg-[#18151b] border-[#2d2730]'
@@ -666,7 +666,7 @@ export function WarTableMapModal({
                       </span>
                       <span className="font-data text-[#e6c27a] shrink-0">{ct.rewardGold}G</span>
                     </div>
-                    <div className="text-[11px] text-[#9b9181]">
+                    <div className="text-xs text-[#9b9181]">
                       {ct.factionName} · {ct.status === 'active' ? '进行中' : '可在委托板接取'} · 限第{' '}
                       {ct.deadlineDay} 天
                     </div>
@@ -677,7 +677,7 @@ export function WarTableMapModal({
 
             {/* Quick Travel Bar */}
             <div className="pt-2 border-t border-[#29232a] flex items-center justify-between gap-3">
-              <div className="text-xs text-[#b8ae9c]">
+              <div className="text-[13px] text-[#b8ae9c]">
                 {selected.id === current.id ? (
                   <span className="flex items-center gap-1.5 text-[#c89b54]">
                     <MapPin className="w-3.5 h-3.5" />
@@ -698,7 +698,7 @@ export function WarTableMapModal({
                     onTravelNode(selected.id);
                     onClose();
                   }}
-                  className="py-2 px-4 rounded-md bg-[#c89b54] hover:bg-[#d8ab62] disabled:opacity-40 text-[#110f12] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                  className="py-2 px-4 rounded-md bg-[#c89b54] hover:bg-[#d8ab62] disabled:opacity-40 text-[#110f12] text-[13px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {fuelAvailable < fuelCost
                     ? '燃料不足'

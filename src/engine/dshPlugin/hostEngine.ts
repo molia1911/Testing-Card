@@ -1415,7 +1415,7 @@ function applyUiAction(prev, action, payload) {
     }
     next.ravens = [msg, ...(next.ravens || [])].slice(0, 15)
     receipts.push(isBusy
-      ? '渡鸦扣押（0 Token）：【' + (def?.name || comp.id) + '】当前外出探险或状态受阻，信笺暂存未读，待其安全归位后放行。'
+      ? '渡鸦扣押：【' + (def?.name || comp.id) + '】当前外出探险或状态受阻，信笺暂存未读，待其安全归位后放行。'
       : '渡鸦送达：【' + (def?.name || comp.id) + '】已收到传讯并回信。')
   } else if (action === 'send_raven') {
     const fid = String(payload?.factionId || '')

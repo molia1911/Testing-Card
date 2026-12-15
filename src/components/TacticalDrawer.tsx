@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AssignmentType,
   FactionId,
@@ -36,6 +36,8 @@ import {
   Award,
   Backpack,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Feather,
   HeartPulse,
@@ -56,6 +58,8 @@ interface TacticalDrawerProps {
   state: GameState;
   activeTab: DrawerTab;
   onTabChange: (tab: DrawerTab) => void;
+  controlledAtlasNodeId?: string | null;
+  relicFocusNonce?: number;
   onUseItem: (itemId: string, companionId?: string) => void;
   onBuySupply: (kind: string) => void;
   onSellItem: (itemId: string) => void;
@@ -93,6 +97,8 @@ export function TacticalDrawer({
   state,
   activeTab,
   onTabChange,
+  controlledAtlasNodeId,
+  relicFocusNonce = 0,
   onUseItem,
   onBuySupply,
   onSellItem,
@@ -115,6 +121,34 @@ export function TacticalDrawer({
   const [ravenDraft, setRavenDraft] = useState<string>('');
   const [selectedAtlasNodeId, setSelectedAtlasNodeId] = useState<string>(state.nodeId);
   const [atlasSubView, setAtlasSubView] = useState<'map' | 'bestiary'>('map');
+  const [showLockedRelics, setShowLockedRelics] = useState<boolean>(false);
+  const [relicHighlighted, setRelicHighlighted] = useState<boolean>(false);
+
+  const relicShrineRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (controlledAtlasNodeId) {
+      setAtlasSubView('map');
+      setSelectedAtlasNodeId(controlledAtlasNodeId);
+    }
+  }, [controlledAtlasNodeId]);
+
+  useEffect(() => {
+    if (!relicFocusNonce || activeTab !== 'caravan') return;
+    const raf = requestAnimationFrame(() => {
+      try {
+        relicShrineRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch {
+        relicShrineRef.current?.scrollIntoView();
+      }
+      setRelicHighlighted(true);
+    });
+    const timer = window.setTimeout(() => setRelicHighlighted(false), 950);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [relicFocusNonce, activeTab]);
 
   const currentNode = getNode(state.nodeId);
   const alive = getAliveCompanions(state);
@@ -167,7 +201,7 @@ export function TacticalDrawer({
               key={tab.id}
               type="button"
               onClick={() => onTabChange(tab.id)}
-              className={`py-2 px-2 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`py-2.5 px-2 rounded-md text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 active
                   ? 'bg-[#2f2838] text-[#faf3e2] border border-[#e0b86b]/70'
                   : 'text-[#bfb4a2] hover:text-[#f4ecda] border border-transparent'
@@ -197,18 +231,18 @@ export function TacticalDrawer({
             />
 
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-[#a59b8b]">
+              <div className="flex items-center justify-between text-xs text-[#b5aa98]">
                 <span>每日硬消耗账本</span>
                 <span className="font-data text-[#c89b54]">
                   口粮 {dailyRationsNeed}/日 · 薪水 {dailyWageNeed}/日
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="grid grid-cols-2 gap-2.5 text-[13px]">
                 <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e]">
-                  <div className="flex items-center justify-between text-[#afa492]">
+                  <div className="flex items-center justify-between text-xs text-[#afa492]">
                     <span>第纳尔钱袋</span>
-                    <span className="font-data text-[10px] text-[#e0b86b]">
-                      可支薪 {wageRunwayDays >= 99 ? '充裕' : `${wageRunwayDays} 日`}
+                    <span className="font-data text-xs text-[#e0b86b]">
+                      {wageRunwayDays >= 99 ? '充裕' : `${wageRunwayDays} 日`}
                     </span>
                   </div>
                   <div className="mt-1 font-data text-base font-semibold text-[#f0cb7f]">
@@ -216,10 +250,10 @@ export function TacticalDrawer({
                   </div>
                 </div>
                 <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e]">
-                  <div className="flex items-center justify-between text-[#afa492]">
+                  <div className="flex items-center justify-between text-xs text-[#afa492]">
                     <span>口粮 · 燃料</span>
                     <span
-                      className={`font-data text-[10px] ${
+                      className={`font-data text-xs ${
                         rationRunwayDays <= 1 ? 'text-[#e07670]' : 'text-[#89c996]'
                       }`}
                     >
@@ -258,7 +292,7 @@ export function TacticalDrawer({
 
               {/* Captain Stat Showcase */}
               <div className="p-3 rounded-md bg-[#1f1a24] border border-[#3e3443] space-y-2.5">
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[#e6dec8]">
                     队长 {state.playerName} · {state.originTitle}
                   </span>
@@ -302,7 +336,7 @@ export function TacticalDrawer({
               </div>
 
               {state.chapterVictoryClaimed && (
-                <div className="p-2.5 rounded-md bg-[#1e1a12] border border-[#785e32] text-[11px] text-[#e6c27a]">
+                <div className="p-3 rounded-md bg-[#1e1a12] border border-[#785e32] text-xs text-[#e6c27a]">
                   已斩断灰月血潮核心威胁 · 讨伐战绩 {state.killsCount} 场（无尽沙盒继续中）
                 </div>
               )}
@@ -310,20 +344,20 @@ export function TacticalDrawer({
 
             {/* Caravan Facilities */}
             <div className="space-y-2.5 pt-2 border-t border-[#322b36]">
-              <div className="text-xs font-semibold text-[#e6dec8]">移动据点设施（0 Token 改装）</div>
+              <div className="text-[13px] font-semibold text-[#e6dec8]">移动据点设施（随时改装）</div>
 
               <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e] flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-semibold text-[#f5eddb]">
+                  <div className="text-[13px] font-semibold text-[#f5eddb]">
                     重型厢车 · Lv.{state.caravan.wagonsLevel}/3
                   </div>
-                  <div className="text-[11px] text-[#afa492]">提升车体上限 +20</div>
+                  <div className="text-xs text-[#afa492]">提升车体上限 +20</div>
                 </div>
                 <button
                   type="button"
                   disabled={state.caravan.wagonsLevel >= 3 || state.caravan.gold < 75}
                   onClick={() => onUpgradeFacility('wagonsLevel')}
-                  className="py-1.5 px-3 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-xs font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
+                  className="py-2 px-3 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-[13px] font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {state.caravan.wagonsLevel >= 3 ? '已满级' : '升级 75G'}
                 </button>
@@ -333,10 +367,10 @@ export function TacticalDrawer({
                 <div className="flex items-center gap-2.5 min-w-0">
                   <ItemArtPlate itemId="iron_scrap" name="粗炼铁锭" size="sm" category="trade" />
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#f5eddb]">
+                    <div className="text-[13px] font-semibold text-[#f5eddb]">
                       随车铁匠炉 · Lv.{state.caravan.forgeLevel}/2
                     </div>
-                    <div className="text-[11px] text-[#afa492]">每日修车恢复量提升（需铁锭×1）</div>
+                    <div className="text-xs text-[#afa492]">每日修车恢复量提升（需铁锭×1）</div>
                   </div>
                 </div>
                 <button
@@ -347,7 +381,7 @@ export function TacticalDrawer({
                     (state.inventory.find((i) => i.id === 'iron_scrap')?.qty ?? 0) < 1
                   }
                   onClick={() => onUpgradeFacility('forgeLevel')}
-                  className="py-1.5 px-3 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-xs font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
+                  className="py-2 px-3 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-[13px] font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {state.caravan.forgeLevel >= 2 ? '已满级' : '升级 60G'}
                 </button>
@@ -355,32 +389,42 @@ export function TacticalDrawer({
 
               <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e] flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-semibold text-[#f5eddb]">
+                  <div className="text-[13px] font-semibold text-[#f5eddb]">
                     医疗篷车 · Lv.{state.caravan.infirmaryLevel}/2
                   </div>
-                  <div className="text-[11px] text-[#afa492]">提高养伤同伴的过夜回血</div>
+                  <div className="text-xs text-[#afa492]">提高养伤同伴的过夜回血</div>
                 </div>
                 <button
                   type="button"
                   disabled={state.caravan.infirmaryLevel >= 2 || state.caravan.gold < 60}
                   onClick={() => onUpgradeFacility('infirmaryLevel')}
-                  className="py-1.5 px-3 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-xs font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
+                  className="py-2 px-3 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-[13px] font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {state.caravan.infirmaryLevel >= 2 ? '已满级' : '升级 60G'}
                 </button>
               </div>
             </div>
 
-            {/* Caravan Relic Shrine */}
-            <div className="space-y-2.5 pt-2 border-t border-[#322b36]">
-              <div className="flex items-center justify-between text-xs">
+            {/* Caravan Relic Shrine (anchor for Left Rail jump + collapse undiscovered) */}
+            <div
+              ref={relicShrineRef}
+              id="caravan-relic-shrine"
+              className={`space-y-2.5 p-3 rounded-lg border transition-colors ${
+                relicHighlighted
+                  ? 'animate-anchor-focus border-[#f0cb7f] bg-[#272019]'
+                  : 'border-[#322b36] bg-[#18141f]'
+              }`}
+            >
+              <div className="flex items-center justify-between text-[13px]">
                 <span className="font-semibold text-[#e6dec8]">车厢遗物匣（最多激活 2 件）</span>
-                <span className="font-data text-[#e0b86b]">
+                <span className="font-data text-xs text-[#e0b86b]">
                   已激活 {state.equippedRelics.length}/2 · 收录 {state.unlockedRelics.length}/
                   {RELIC_CATALOG.length}
                 </span>
               </div>
-              {RELIC_CATALOG.map((relic) => {
+              {RELIC_CATALOG.filter(
+                (relic) => showLockedRelics || state.unlockedRelics.includes(relic.id)
+              ).map((relic) => {
                 const unlocked = state.unlockedRelics.includes(relic.id);
                 const equipped = state.equippedRelics.includes(relic.id);
                 const blocked = state.sceneMode === 'crisis' || Boolean(state.activeDilemma);
@@ -396,14 +440,14 @@ export function TacticalDrawer({
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#f5eddb]">
+                      <div className="flex items-center gap-2 text-[13px] font-semibold text-[#f5eddb]">
                         <span>{relic.name}</span>
                         {equipped && (
-                          <span className="font-data text-[10px] text-[#89c996]">· 已镶嵌</span>
+                          <span className="font-data text-xs text-[#89c996]">· 已镶嵌</span>
                         )}
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[#cbbd9f]">{relic.subtitle}</div>
-                      <p className="mt-1 text-[11px] text-[#cfc5b0] leading-relaxed">
+                      <div className="mt-0.5 text-xs text-[#cbbd9f]">{relic.subtitle}</div>
+                      <p className="mt-1 text-xs text-[#cfc5b0] leading-relaxed">
                         {unlocked ? relic.effectSummary : `线索：${relic.originHint}`}
                       </p>
                     </div>
@@ -412,7 +456,7 @@ export function TacticalDrawer({
                         type="button"
                         disabled={blocked}
                         onClick={() => onToggleRelic(relic.id)}
-                        className={`py-1.5 px-2.5 rounded border text-[11px] font-data cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 ${
+                        className={`py-1.5 px-3 rounded border text-xs font-data cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 ${
                           equipped
                             ? 'border-[#d8aa60] bg-[#c89b54]/20 text-[#f8e7c2]'
                             : 'border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] text-[#f0e7d5]'
@@ -421,23 +465,45 @@ export function TacticalDrawer({
                         {equipped ? '卸下' : '镶嵌'}
                       </button>
                     ) : (
-                      <span className="py-1 px-2 rounded border border-[#342d38] bg-[#16131a] text-[10px] font-data text-[#968c7d] whitespace-nowrap shrink-0">
+                      <span className="py-1 px-2 rounded border border-[#342d38] bg-[#16131a] text-xs font-data text-[#968c7d] whitespace-nowrap shrink-0">
                         未发掘
                       </span>
                     )}
                   </div>
                 );
               })}
+
+              {RELIC_CATALOG.some((r) => !state.unlockedRelics.includes(r.id)) && (
+                <button
+                  type="button"
+                  onClick={() => setShowLockedRelics((v) => !v)}
+                  className="w-full py-1.5 px-3 rounded border border-[#332c3a] bg-[#14111a] hover:border-[#c89b54] text-xs text-[#b8ae9c] hover:text-[#f0e7d5] flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {showLockedRelics ? (
+                    <>
+                      <ChevronUp className="w-3.5 h-3.5" />
+                      <span>收起未发掘遗物线索</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="w-3.5 h-3.5" />
+                      <span>
+                        查看未发掘遗物线索 ({RELIC_CATALOG.length - state.unlockedRelics.length} 件)
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
 
             {/* Perks */}
             <div className="space-y-2.5 pt-2 border-t border-[#322b36]">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center justify-between text-[13px]">
                 <span className="flex items-center gap-1.5 font-semibold text-[#e6dec8]">
-                  <Award className="w-3.5 h-3.5 text-[#e0b86b]" />
+                  <Award className="w-4 h-4 text-[#e0b86b]" />
                   <span>行会历练专精</span>
                 </span>
-                <span className="font-data text-[#f0cb7f]">历练点 {state.renownPoints}</span>
+                <span className="font-data text-xs text-[#f0cb7f]">历练点 {state.renownPoints}</span>
               </div>
               {PERK_CATALOG.map((pk) => {
                 const unlocked = state.unlockedPerks.includes(pk.id);
@@ -447,14 +513,14 @@ export function TacticalDrawer({
                     className="p-3 rounded-md bg-[#211c26] border border-[#3a313e] flex items-start justify-between gap-3"
                   >
                     <div>
-                      <div className="text-xs font-semibold text-[#f5eddb]">{pk.name}</div>
-                      <p className="mt-0.5 text-[11px] text-[#afa492] leading-relaxed">{pk.desc}</p>
+                      <div className="text-[13px] font-semibold text-[#f5eddb]">{pk.name}</div>
+                      <p className="mt-0.5 text-xs text-[#afa492] leading-relaxed">{pk.desc}</p>
                     </div>
                     <button
                       type="button"
                       disabled={unlocked || state.renownPoints < pk.cost}
                       onClick={() => onUnlockPerk(pk.id)}
-                      className="py-1.5 px-2.5 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-[11px] font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
+                      className="py-1.5 px-3 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-xs font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
                     >
                       {unlocked ? '已掌握' : `${pk.cost} 点解锁`}
                     </button>
@@ -465,23 +531,23 @@ export function TacticalDrawer({
 
             {/* Factions */}
             <div className="space-y-2.5 pt-2 border-t border-[#262128]">
-              <div className="text-xs font-semibold text-[#d7ccb8]">碎疆四方势力声望</div>
+              <div className="text-[13px] font-semibold text-[#d7ccb8]">碎疆四方势力声望</div>
               <div className="space-y-2">
                 {(Object.keys(FACTION_META) as FactionId[]).map((fid) => {
                   const val = state.factions[fid] ?? 0;
                   const meta = FACTION_META[fid];
                   const stance = val >= 20 ? '友善' : val <= -15 ? '敌对' : '观望';
                   return (
-                    <div key={fid} className="flex items-center justify-between text-xs py-1 gap-2">
+                    <div key={fid} className="flex items-center justify-between text-[13px] py-1 gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <FactionSigilSvg factionId={fid} />
                         <div className="min-w-0 truncate">
                           <span className="text-[#e6dec8]">{meta.name}</span>
-                          <span className="text-[#7c7365] ml-2">{meta.desc}</span>
+                          <span className="text-xs text-[#8a8072] ml-2">{meta.desc}</span>
                         </div>
                       </div>
                       <span
-                        className={`font-data whitespace-nowrap shrink-0 ${
+                        className={`font-data text-xs whitespace-nowrap shrink-0 ${
                           val >= 20
                             ? 'text-[#7db388]'
                             : val <= -15
@@ -502,14 +568,14 @@ export function TacticalDrawer({
         {activeTab === 'satchel' && (
           <>
             <div className="p-3 rounded-md bg-[#221d2a] border border-[#3d3447] space-y-2">
-              <label htmlFor="heal-target" className="block text-xs text-[#cfc5b0]">
-                药物 / 熏香施用对象（0 Token 结算）
+              <label htmlFor="heal-target" className="block text-[13px] text-[#cfc5b0]">
+                药物 / 熏香施用对象（使用后直接生效）
               </label>
               <select
                 id="heal-target"
                 value={activeHealTargetId}
                 onChange={(e) => setHealTargetId(e.target.value)}
-                className="w-full px-3 py-2 rounded bg-[#14111a] border border-[#453c4d] text-xs text-[#f4ecda]"
+                className="w-full px-3 py-2 rounded bg-[#14111a] border border-[#453c4d] text-[13px] text-[#f4ecda]"
               >
                 <option value="self">
                   {state.playerName}（HP {state.playerStats.hp}/{state.playerStats.maxHp} · 压力{' '}
@@ -524,7 +590,7 @@ export function TacticalDrawer({
             </div>
 
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-[#e6dec8]">行囊物资与战利品</div>
+              <div className="text-[13px] font-semibold text-[#e6dec8]">行囊物资与战利品</div>
               {state.inventory.map((item) => {
                 const canUse =
                   item.qty > 0 &&
@@ -550,14 +616,14 @@ export function TacticalDrawer({
                         category={item.category}
                       />
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#f8f1e0]">
+                        <div className="text-[13px] font-semibold text-[#f8f1e0]">
                           {item.name}
                           <span className="ml-2 font-data text-[#e0b86b]">×{item.qty}</span>
                           {item.contraband && (
-                            <span className="ml-2 text-[11px] text-[#eb837d]">· 违禁品</span>
+                            <span className="ml-2 text-xs text-[#eb837d]">· 违禁品</span>
                           )}
                         </div>
-                        <p className="mt-1 text-[11px] text-[#afa492] leading-relaxed">{item.desc}</p>
+                        <p className="mt-1 text-xs text-[#afa492] leading-relaxed">{item.desc}</p>
                       </div>
                     </div>
                     <div className="flex flex-col gap-1.5 shrink-0">
@@ -570,7 +636,7 @@ export function TacticalDrawer({
                               activeHealTargetId === 'self' ? undefined : activeHealTargetId
                             )
                           }
-                          className="py-1.5 px-2.5 rounded border border-[#493e32] bg-[#221d18] hover:border-[#c89b54] text-xs text-[#f0e7d5] cursor-pointer whitespace-nowrap"
+                          className="py-1.5 px-3 rounded border border-[#493e32] bg-[#221d18] hover:border-[#c89b54] text-[13px] text-[#f0e7d5] cursor-pointer whitespace-nowrap"
                         >
                           使用
                         </button>
@@ -579,7 +645,7 @@ export function TacticalDrawer({
                         <button
                           type="button"
                           onClick={() => onSellItem(item.id)}
-                          className="py-1.5 px-2.5 rounded border border-[#3a333c] bg-[#1e1b22] hover:border-[#c89b54] text-xs font-data text-[#e6c27a] cursor-pointer whitespace-nowrap"
+                          className="py-1.5 px-3 rounded border border-[#3a333c] bg-[#1e1b22] hover:border-[#c89b54] text-[13px] font-data text-[#e6c27a] cursor-pointer whitespace-nowrap"
                         >
                           出售 +{sellVal}G
                         </button>
@@ -591,9 +657,9 @@ export function TacticalDrawer({
             </div>
 
             <div className="pt-3 border-t border-[#262128] space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center justify-between text-[13px]">
                 <span className="font-semibold text-[#d7ccb8]">黑市与行商补给</span>
-                <span className="text-[#968c7d]">
+                <span className="text-xs text-[#968c7d]">
                   {currentNode.hasMarket ? `${currentNode.name}开市` : '需迁徙至集镇/黑市码头'}
                 </span>
               </div>
@@ -604,24 +670,24 @@ export function TacticalDrawer({
                       type="button"
                       disabled={state.caravan.gold < 18}
                       onClick={() => onBuySupply('rations')}
-                      className="p-2 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-xs text-left cursor-pointer flex items-center gap-2"
+                      className="p-2.5 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-[13px] text-left cursor-pointer flex items-center gap-2"
                     >
                       <ItemArtPlate itemId="rations" name="口粮" size="sm" category="supply" />
                       <div className="min-w-0">
                         <div className="text-[#f0e7d5] truncate">口粮 ×4</div>
-                        <div className="font-data text-[#e6c27a]">18 第纳尔</div>
+                        <div className="font-data text-xs text-[#e6c27a]">18 第纳尔</div>
                       </div>
                     </button>
                     <button
                       type="button"
                       disabled={state.caravan.gold < 16}
                       onClick={() => onBuySupply('fuel')}
-                      className="p-2 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-xs text-left cursor-pointer flex items-center gap-2"
+                      className="p-2.5 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-[13px] text-left cursor-pointer flex items-center gap-2"
                     >
                       <ItemArtPlate itemId="fuel" name="燃料与草料" size="sm" category="supply" />
                       <div className="min-w-0">
                         <div className="text-[#f0e7d5] truncate">燃料草料 ×3</div>
-                        <div className="font-data text-[#e6c27a]">16 第纳尔</div>
+                        <div className="font-data text-xs text-[#e6c27a]">16 第纳尔</div>
                       </div>
                     </button>
                     {[
@@ -647,7 +713,7 @@ export function TacticalDrawer({
                           type="button"
                           disabled={state.caravan.gold < buyPrice}
                           onClick={() => onBuySupply(id)}
-                          className="p-2 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-xs text-left cursor-pointer flex items-center gap-2"
+                          className="p-2.5 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-[13px] text-left cursor-pointer flex items-center gap-2"
                         >
                           <ItemArtPlate
                             itemId={item.id}
@@ -657,7 +723,7 @@ export function TacticalDrawer({
                           />
                           <div className="min-w-0">
                             <div className="text-[#f0e7d5] truncate">{item.name}</div>
-                            <div className="font-data text-[#e6c27a]">{buyPrice} 第纳尔</div>
+                            <div className="font-data text-xs text-[#e6c27a]">{buyPrice} 第纳尔</div>
                           </div>
                         </button>
                       );
@@ -667,7 +733,7 @@ export function TacticalDrawer({
                     type="button"
                     disabled={state.lastMarketRefreshDay >= state.day || state.caravan.gold < 10}
                     onClick={onRefreshRumors}
-                    className="w-full py-2 px-3 rounded border border-[#3c342b] bg-[#1b1714] hover:border-[#c89b54] disabled:opacity-40 text-xs text-[#e6dec8] cursor-pointer"
+                    className="w-full py-2 px-3 rounded border border-[#3c342b] bg-[#1b1714] hover:border-[#c89b54] disabled:opacity-40 text-[13px] text-[#e6dec8] cursor-pointer"
                   >
                     {state.lastMarketRefreshDay >= state.day
                       ? '今日已打探过酒馆风声'
@@ -696,7 +762,12 @@ export function TacticalDrawer({
                           : 'bg-[#221d2a] border-[#3d3447]'
                       }`}
                     >
-                      <div className="flex items-start gap-3">
+                      <button
+                        type="button"
+                        onClick={() => onInspectCompanion?.(c.id)}
+                        className="group w-full text-left flex items-start gap-3 cursor-pointer"
+                        title="点击查看完整档案"
+                      >
                         <CompanionPortrait
                           src={c.portrait}
                           name={c.name}
@@ -705,10 +776,10 @@ export function TacticalDrawer({
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-semibold text-[#faf3e2] truncate">
+                            <span className="text-[15px] font-semibold text-[#faf3e2] truncate group-hover:text-[#f0cb7f] transition-colors">
                               {c.name}
                             </span>
-                            <span className="text-[11px] font-data text-[#e0b86b] shrink-0">
+                            <span className="text-xs font-data text-[#e0b86b] shrink-0">
                               {deadOrGone
                                 ? c.alive
                                   ? '已决裂离队'
@@ -718,17 +789,17 @@ export function TacticalDrawer({
                                 : '不在现场'}
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#cfc5b0] mt-0.5 truncate">
+                          <div className="text-xs text-[#cfc5b0] mt-0.5 truncate">
                             {c.title} · {c.factionTag} · {IDEAL_LABELS[c.idealTag]}
                           </div>
-                          <div className="text-[11px] text-[#afa492] mt-0.5 truncate">
+                          <div className="text-xs text-[#afa492] mt-0.5 truncate">
                             {c.role} · 日薪 {c.dailyWage}G
                           </div>
                           {deadOrGone && c.deathNote && (
                             <div className="mt-1.5 text-xs text-[#eb837d]">{c.deathNote}</div>
                           )}
                         </div>
-                      </div>
+                      </button>
 
                       {!deadOrGone && (
                         <>
@@ -768,7 +839,7 @@ export function TacticalDrawer({
                             c.maxAmmo > 0 ||
                             c.injuries.length > 0 ||
                             c.quirks.length > 0) && (
-                            <div className="text-[11px] text-[#b9ae9c] space-y-1">
+                            <div className="text-xs text-[#b9ae9c] space-y-1">
                               {c.maxSpellSlots > 0 && (
                                 <div className="font-data text-[#8ab2d4]">
                                   每日 1 环法术位：{c.spellSlots}/{c.maxSpellSlots}（含 0 环戏法）
@@ -781,13 +852,13 @@ export function TacticalDrawer({
                               )}
                               {c.injuries.length > 0 && (
                                 <div className="text-[#cf6863] flex items-center gap-1">
-                                  <HeartPulse className="w-3 h-3 shrink-0" />
+                                  <HeartPulse className="w-3.5 h-3.5 shrink-0" />
                                   <span>伤势：{c.injuries.join(' / ')}</span>
                                 </div>
                               )}
                               {c.quirks.length > 0 && (
                                 <div className="text-[#d69a5c] flex items-center gap-1">
-                                  <ShieldAlert className="w-3 h-3 shrink-0" />
+                                  <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
                                   <span>怪癖：{c.quirks.join(' / ')}</span>
                                 </div>
                               )}
@@ -795,29 +866,18 @@ export function TacticalDrawer({
                           )}
 
                           <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-[11px] text-[#9b9181]">
+                            <div className="flex items-center justify-between text-xs text-[#9b9181]">
                               <span>排班分工（切换在场状态）</span>
-                              <div className="flex items-center gap-3">
-                                {onInspectCompanion && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onInspectCompanion(c.id)}
-                                    className="text-[#d7ccb8] hover:text-[#f4ecda] hover:underline cursor-pointer"
-                                  >
-                                    详档
-                                  </button>
-                                )}
-                                {isPresent && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onFocusCompanion(c.name)}
-                                    className="text-[#c89b54] hover:underline flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <MessageSquare className="w-3 h-3" />
-                                    <span>当面交谈</span>
-                                  </button>
-                                )}
-                              </div>
+                              {isPresent && (
+                                <button
+                                  type="button"
+                                  onClick={() => onFocusCompanion(c.name)}
+                                  className="text-[#c89b54] hover:underline flex items-center gap-1 cursor-pointer"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5" />
+                                  <span>当面交谈</span>
+                                </button>
+                              )}
                             </div>
                             <div className="grid grid-cols-5 gap-1">
                               {ASSIGNMENTS.map((a) => (
@@ -825,7 +885,7 @@ export function TacticalDrawer({
                                   key={a.id}
                                   type="button"
                                   onClick={() => onAssignCompanion(c.id, a.id)}
-                                  className={`py-1.5 px-1 rounded text-[11px] border transition-colors cursor-pointer whitespace-nowrap ${
+                                  className={`py-2 px-1 rounded text-xs border transition-colors cursor-pointer whitespace-nowrap ${
                                     c.assignment === a.id
                                       ? 'bg-[#c89b54]/20 border-[#c89b54] text-[#f4ecda]'
                                       : 'bg-[#121014] border-[#2c272f] text-[#8d8374] hover:text-[#e6dec8]'
@@ -838,15 +898,15 @@ export function TacticalDrawer({
                           </div>
 
                           <div className="pt-2 border-t border-[#262128] space-y-1">
-                            <div className="flex items-center justify-between text-[11px]">
+                            <div className="flex items-center justify-between text-xs">
                               <span className="text-[#9b9181]">个人秘密阶梯</span>
                               <span className="font-data text-[#c89b54]">
                                 已揭露 {c.secretTier}/3
                               </span>
                             </div>
                             {c.secretTier === 0 ? (
-                              <div className="text-[11px] text-[#6d655a] flex items-center gap-1">
-                                <Lock className="w-3 h-3 shrink-0" />
+                              <div className="text-xs text-[#7d7468] flex items-center gap-1">
+                                <Lock className="w-3.5 h-3.5 shrink-0" />
                                 <span>秘密尚未对行会敞开（需存活天数与信任达标）</span>
                               </div>
                             ) : (
@@ -855,7 +915,7 @@ export function TacticalDrawer({
                                 .map((s) => (
                                   <div
                                     key={s.tier}
-                                    className="text-[11px] text-[#d9cfb9] leading-relaxed"
+                                    className="text-xs text-[#d9cfb9] leading-relaxed"
                                   >
                                     <span className="text-[#c89b54]">[{s.title}]</span> {s.text}
                                   </div>
@@ -871,8 +931,8 @@ export function TacticalDrawer({
 
             {currentNode.hasMarket && alive.length < 4 && recruitable.length > 0 && (
               <div className="p-3.5 rounded-lg bg-[#16141a] border border-[#4a3e2e] space-y-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#e6c27a]">
-                  <UserPlus className="w-3.5 h-3.5" />
+                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#e6c27a]">
+                  <UserPlus className="w-4 h-4" />
                   <span>酒馆替补招募（车队空出 {4 - alive.length} 席）</span>
                 </div>
                 {recruitable.map((rc) => {
@@ -885,10 +945,10 @@ export function TacticalDrawer({
                       <div className="flex items-center gap-2.5 min-w-0">
                         <CompanionPortrait src={rc.portrait} name={rc.name} className="w-10 h-10" />
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#f0e7d5] truncate">
+                          <div className="text-[13px] font-semibold text-[#f0e7d5] truncate">
                             {rc.name} · {rc.title}
                           </div>
-                          <div className="text-[11px] text-[#968c7d]">
+                          <div className="text-xs text-[#968c7d]">
                             {rc.role} · 日薪 {rc.dailyWage}G
                           </div>
                         </div>
@@ -897,7 +957,7 @@ export function TacticalDrawer({
                         type="button"
                         disabled={state.caravan.gold < cost}
                         onClick={() => onRecruitCompanion(rc.id)}
-                        className="py-1.5 px-3 rounded border border-[#c89b54]/60 bg-[#c89b54]/15 hover:bg-[#c89b54]/25 disabled:opacity-40 text-xs font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
+                        className="py-1.5 px-3 rounded border border-[#c89b54]/60 bg-[#c89b54]/15 hover:bg-[#c89b54]/25 disabled:opacity-40 text-[13px] font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
                       >
                         招募 {cost}G
                       </button>
@@ -908,16 +968,16 @@ export function TacticalDrawer({
             )}
 
             <div className="p-3.5 rounded-lg bg-[#161419] border border-[#2c272f] space-y-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#d7ccb8]">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#d7ccb8]">
                 <Feather className="w-3.5 h-3.5 text-[#c89b54]" />
-                <span>渡鸦传讯（外出踩点或危机期自动 0 Token 扣押）</span>
+                <span>渡鸦传讯（外出踩点或危机期自动暂存）</span>
               </div>
               <div className="flex gap-2">
                 <select
                   aria-label="收信同伴"
                   value={activeRavenTargetId}
                   onChange={(e) => setRavenTargetId(e.target.value)}
-                  className="px-2.5 py-1.5 rounded bg-[#0d0c0e] border border-[#342e35] text-xs text-[#f0e7d5]"
+                  className="px-2.5 py-2 rounded bg-[#0d0c0e] border border-[#342e35] text-[13px] text-[#f0e7d5]"
                 >
                   {alive.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -930,7 +990,7 @@ export function TacticalDrawer({
                   value={ravenDraft}
                   onChange={(e) => setRavenDraft(e.target.value)}
                   placeholder="发送简短指令..."
-                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-[#0d0c0e] border border-[#342e35] text-xs text-[#f0e7d5]"
+                  className="flex-1 min-w-0 px-2.5 py-2 rounded bg-[#0d0c0e] border border-[#342e35] text-[13px] text-[#f0e7d5]"
                 />
                 <button
                   type="button"
@@ -941,7 +1001,7 @@ export function TacticalDrawer({
                       setRavenDraft('');
                     }
                   }}
-                  className="px-3 py-1.5 rounded bg-[#252028] hover:border-[#c89b54] disabled:opacity-40 border border-[#3b343e] text-xs text-[#f0e7d5] cursor-pointer shrink-0"
+                  className="px-3 py-2 rounded bg-[#252028] hover:border-[#c89b54] disabled:opacity-40 border border-[#3b343e] text-[13px] text-[#f0e7d5] cursor-pointer shrink-0"
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
@@ -949,14 +1009,14 @@ export function TacticalDrawer({
               {state.ravens.slice(0, 3).map((r) => (
                 <div
                   key={r.id}
-                  className="text-[11px] p-2 rounded bg-[#100e12] border border-[#241f27]"
+                  className="text-xs p-2.5 rounded bg-[#100e12] border border-[#241f27]"
                 >
                   <div className="flex justify-between text-[#968c7d]">
                     <span>
                       致 {r.companionName} · {r.sentAt}
                     </span>
                     <span className={r.status === 'held_busy' ? 'text-[#c89b54]' : 'text-[#7db388]'}>
-                      {r.status === 'held_busy' ? '未读扣押中' : '已送达'}
+                      {r.status === 'held_busy' ? '暂存待读' : '已送达'}
                     </span>
                   </div>
                   <div className="text-[#dcd2bd] mt-1">{r.text}</div>
@@ -973,7 +1033,7 @@ export function TacticalDrawer({
               <button
                 type="button"
                 onClick={() => setAtlasSubView('map')}
-                className={`py-1.5 px-2 rounded text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                className={`py-2 px-2 rounded text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   atlasSubView === 'map'
                     ? 'bg-[#221e25] text-[#f4ecda]'
                     : 'text-[#8e8475] hover:text-[#e6dec8]'
@@ -985,7 +1045,7 @@ export function TacticalDrawer({
               <button
                 type="button"
                 onClick={() => setAtlasSubView('bestiary')}
-                className={`py-1.5 px-2 rounded text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                className={`py-2 px-2 rounded text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   atlasSubView === 'bestiary'
                     ? 'bg-[#221e25] text-[#f4ecda]'
                     : 'text-[#8e8475] hover:text-[#e6dec8]'
@@ -1012,7 +1072,7 @@ export function TacticalDrawer({
                 />
 
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between text-[13px]">
                     <span className="font-semibold text-[#d7ccb8]">碎疆走廊节点详单</span>
                     {state.sceneMode === 'crisis' && (
                       <span className="text-[#cf6863]">危机对峙中 · 无法迁徙</span>
@@ -1040,8 +1100,8 @@ export function TacticalDrawer({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <div className="text-sm font-semibold text-[#f4ecda]">{node.name}</div>
-                            <div className="text-[11px] text-[#9b9181] mt-0.5">
+                            <div className="text-[15px] font-semibold text-[#f4ecda]">{node.name}</div>
+                            <div className="text-xs text-[#9b9181] mt-0.5">
                               {node.subtitle} · {dangerLabel}
                             </div>
                           </div>
@@ -1058,21 +1118,21 @@ export function TacticalDrawer({
                                 state.caravan.fuel < fuelCost
                               }
                               onClick={() => onTravelNode(node.id)}
-                              className="py-1.5 px-3 rounded border border-[#3d3640] bg-[#231e26] hover:border-[#c89b54] disabled:opacity-40 text-xs text-[#f0e7d5] cursor-pointer whitespace-nowrap shrink-0"
+                              className="py-2 px-3 rounded border border-[#3d3640] bg-[#231e26] hover:border-[#c89b54] disabled:opacity-40 text-[13px] text-[#f0e7d5] cursor-pointer whitespace-nowrap shrink-0"
                             >
                               迁徙 · {hours}h / {fuelCost}燃料
                             </button>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#aea493] leading-relaxed">{node.desc}</p>
+                        <p className="text-xs text-[#aea493] leading-relaxed">{node.desc}</p>
                       </div>
                     );
                   })}
                 </div>
 
                 <div className="pt-3 border-t border-[#262128] space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#d7ccb8]">
-                    <ScrollText className="w-3.5 h-3.5 text-[#c89b54]" />
+                  <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#d7ccb8]">
+                    <ScrollText className="w-4 h-4 text-[#c89b54]" />
                     <span>密约委托板</span>
                   </div>
                   {state.contracts.map((ct) => {
@@ -1080,23 +1140,23 @@ export function TacticalDrawer({
                     return (
                       <div
                         key={ct.id}
-                        className={`relative p-3 rounded-md bg-[#18151b] border space-y-2 ${
+                        className={`relative p-3.5 rounded-md bg-[#18151b] border space-y-2 ${
                           ct.spawnsBossId ? 'border-[#6b3438]' : 'border-[#2a252c]'
                         }`}
                       >
                         {ct.spawnsBossId && <BrassCornerFiligree tone="crimson" />}
                         <div className="flex items-start justify-between gap-2">
-                          <div className="text-xs font-semibold text-[#f0e7d5]">{ct.title}</div>
-                          <span className="font-data text-xs text-[#e6c27a] shrink-0">
+                          <div className="text-[13px] font-semibold text-[#f0e7d5]">{ct.title}</div>
+                          <span className="font-data text-[13px] text-[#e6c27a] shrink-0">
                             {ct.rewardGold}G
                           </span>
                         </div>
-                        <div className="text-[11px] text-[#968c7d]">
+                        <div className="text-xs text-[#968c7d]">
                           {ct.factionName} · 目标 {ct.targetNodeName} · 限第 {ct.deadlineDay} 天
                         </div>
-                        <p className="text-[11px] text-[#b8ae9c] leading-relaxed">{ct.summary}</p>
-                        <div className="flex items-center justify-between pt-1">
-                          <span className="text-[11px] font-data text-[#c89b54]">
+                        <p className="text-xs text-[#b8ae9c] leading-relaxed">{ct.summary}</p>
+                        <div className="flex items-center justify-between pt-1 gap-2">
+                          <span className="text-xs font-data text-[#c89b54]">
                             {ct.status === 'active'
                               ? ct.spawnsBossId
                                 ? '进行中（前往目标探索将迎战首领）'
@@ -1113,7 +1173,7 @@ export function TacticalDrawer({
                             <button
                               type="button"
                               onClick={() => onAcceptContract(ct.id)}
-                              className="py-1 px-3 rounded border border-[#c89b54]/60 bg-[#c89b54]/15 hover:bg-[#c89b54]/25 text-xs text-[#f4ecda] cursor-pointer whitespace-nowrap"
+                              className="py-1.5 px-3 rounded border border-[#c89b54]/60 bg-[#c89b54]/15 hover:bg-[#c89b54]/25 text-[13px] text-[#f4ecda] cursor-pointer whitespace-nowrap"
                             >
                               接取委托
                             </button>
@@ -1126,7 +1186,7 @@ export function TacticalDrawer({
               </>
             ) : (
               <div className="space-y-3">
-                <div className="text-xs text-[#a59b8b] leading-relaxed">
+                <div className="text-[13px] text-[#a59b8b] leading-relaxed">
                   行会遭遇或听闻的碎疆异怪与劲敌记录，记载着破防弱点与生态习性。
                 </div>
                 {enemyEntries.map((en) => {
@@ -1144,29 +1204,29 @@ export function TacticalDrawer({
                           size="sm"
                         />
                       ) : (
-                        <div className="w-11 h-11 rounded-md border border-[#2c2730] bg-[#110f13] flex items-center justify-center text-xs font-display text-[#5e5549] shrink-0">
+                        <div className="w-11 h-11 rounded-md border border-[#2c2730] bg-[#110f13] flex items-center justify-center text-sm font-display text-[#5e5549] shrink-0">
                           ?
                         </div>
                       )}
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#f4ecda]">
+                          <span className="text-[13px] font-semibold text-[#f4ecda]">
                             {seen ? en.name : '？？？ · 未遭遇档案'}
                           </span>
-                          <span className="text-[11px] font-data text-[#c89b54] shrink-0">
+                          <span className="text-xs font-data text-[#c89b54] shrink-0">
                             {seen ? `HP ${en.maxHp} · 攻 ${en.attackPower}` : en.isBoss ? '终局首领' : '潜伏未知'}
                           </span>
                         </div>
                         {seen ? (
                           <>
-                            <div className="text-[11px] text-[#9b9181]">{en.subtitle}</div>
-                            <p className="text-[11px] text-[#cf6863] leading-relaxed">{en.trait}</p>
-                            <p className="text-[11px] text-[#7db388] leading-relaxed">
+                            <div className="text-xs text-[#9b9181]">{en.subtitle}</div>
+                            <p className="text-xs text-[#cf6863] leading-relaxed">{en.trait}</p>
+                            <p className="text-xs text-[#7db388] leading-relaxed">
                               克制弱点：{en.weaknessHint}
                             </p>
                           </>
                         ) : (
-                          <p className="text-[11px] text-[#6d655a]">
+                          <p className="text-xs text-[#7d7468]">
                             尚未在战斗中正面交锋，遭遇后自动补全弱点与特性笔记。
                           </p>
                         )}

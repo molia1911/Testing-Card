@@ -119,16 +119,15 @@ export const PLUGIN_MODALS_JS = `
         BrassCornerFiligree('brass'),
         h('div', { className: 'ac-row', style: { padding: '8px 11px', borderBottom: '1px solid #342c3b', background: '#201b29' } },
           h('div', { style: { minWidth: 0 } },
-            h('div', { style: { fontSize: 11.5, fontWeight: 700, color: '#f4ecda', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, '2.5D 车队绘卷 · ' + (props.nodeName || '驻扎营地')),
-            h('div', { className: 'ac-mono', style: { fontSize: 10, color: hullColor, marginTop: 2 } }, '总耐久 ' + hull + '/' + maxHull + ' (' + hullPct + '%)')
+            h('div', { style: { fontSize: 13, fontWeight: 700, color: '#f4ecda', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, '2.5D 车队绘卷 · ' + (props.nodeName || '驻扎营地')),
+            h('div', { className: 'ac-mono', style: { fontSize: 11.5, color: hullColor, marginTop: 2 } }, '总耐久 ' + hull + '/' + maxHull + ' (' + hullPct + '%)')
           ),
           props.onExpand
             ? h('button', {
                 type: 'button',
-                className: 'ac-btn ac-btn-gold',
-                style: { padding: '4px 8px', fontSize: 11 },
+                className: 'ac-btn ac-btn-sm ac-btn-gold',
                 onClick: function () { props.onExpand('overview'); }
-              }, '全屏检视 ⤢')
+              }, '放大绘卷 ⤢')
             : null
         ),
         h('div', {
@@ -194,9 +193,9 @@ export const PLUGIN_MODALS_JS = `
             })
           )
         ),
-        h('div', { className: 'ac-row ac-mono', style: { padding: '6px 11px', background: '#1c1824', borderTop: '1px solid #322a3a', fontSize: 10, color: '#b8ae9c' } },
+        h('div', { className: 'ac-row ac-mono', style: { padding: '7px 11px', background: '#1c1824', borderTop: '1px solid #322a3a', fontSize: 11.5, color: '#b8ae9c' } },
           h('span', null, '铁炉 Lv.' + lvls.forge + ' · 医疗 Lv.' + lvls.infirmary + ' · 主帅 Lv.' + lvls.command),
-          h('span', { className: 'ac-gold' }, '点击车厢标牌检视特写')
+          h('span', { className: 'ac-gold' }, '点车厢标牌看特写')
         )
       );
     }
@@ -399,10 +398,10 @@ export const PLUGIN_MODALS_JS = `
               }
             },
               h('div', { style: { maxWidth: 580 } },
-                h('div', { className: 'ac-gold', style: { fontSize: 12, fontWeight: 700 } }, '✦ ' + specBadge),
-                h('div', { style: { fontSize: 12, color: '#ebe2ce', marginTop: 4 } }, meta.lore)
+                h('div', { className: 'ac-gold', style: { fontSize: 13.5, fontWeight: 700 } }, '✦ ' + specBadge),
+                h('div', { style: { fontSize: 13.5, color: '#ebe2ce', marginTop: 4, lineHeight: 1.55 } }, meta.lore)
               ),
-              h('div', { className: 'ac-mono', style: { fontSize: 11, color: '#c7bba7' } }, specBonus)
+              h('div', { className: 'ac-mono', style: { fontSize: 12, color: '#c7bba7' } }, specBonus)
             )
           )
         ),
@@ -411,11 +410,10 @@ export const PLUGIN_MODALS_JS = `
         h('div', { style: { position: 'relative', zIndex: 10, width: '100%', padding: '0 16px 12px', display: 'flex', justifyContent: 'center' } },
           h('div', { style: { width: '100%', maxWidth: 900, borderRadius: 8, border: '1px solid #3a3130', background: 'rgba(18,15,20,0.95)', overflow: 'hidden' } },
             h('div', { className: 'ac-row', style: { padding: '8px 14px', borderBottom: dockCollapsed ? 'none' : '1px solid #252028' } },
-              h('span', { className: 'ac-gold', style: { fontSize: 12, fontWeight: 600 } }, '✦ ' + meta.subtitle),
+              h('span', { className: 'ac-gold', style: { fontSize: 13, fontWeight: 600 } }, '✦ ' + meta.subtitle),
               h('button', {
                 type: 'button',
-                className: 'ac-btn',
-                style: { padding: '4px 9px', fontSize: 11 },
+                className: 'ac-btn ac-btn-sm',
                 onClick: function () { setDockCollapsed(function (v) { return !v; }); }
               }, dockCollapsed ? '▲ 展开控制栏 (H)' : '▼ 收起画栏 (H)')
             ),
@@ -537,8 +535,8 @@ export const PLUGIN_MODALS_JS = `
                 : null
             ),
             h('div', { className: 'ac-map-tag' + (isCur ? ' cur' : isSel ? ' sel' : '') },
-              h('div', { style: { fontWeight: 700, fontSize: props.large ? 11 : 10 } }, n.name),
-              h('div', { className: 'ac-mono', style: { fontSize: props.large ? 10 : 9, color: isCur ? '#e6c27a' : isSel ? '#f4d799' : '#b4a996' } },
+              h('div', { style: { fontWeight: 700, fontSize: props.large ? 12.5 : 11.5 } }, n.name),
+              h('div', { className: 'ac-mono', style: { fontSize: props.large ? 11.5 : 10.5, color: isCur ? '#e6c27a' : isSel ? '#f4d799' : '#b4a996' } },
                 isCur ? '驻扎中' : hrs + 'h' + (n.hasMarket ? ' · 商市' : '')
               )
             )
@@ -632,15 +630,15 @@ export const PLUGIN_MODALS_JS = `
                   sel.danger === 1 ? '相对安稳' : sel.danger === 2 ? '戒备行军' : '凶险死地',
                   false
                 ),
-                h('p', { style: { margin: 0, fontSize: 12, color: '#cfc5b0', lineHeight: 1.6 } }, sel.desc),
+                h('p', { style: { margin: 0, fontSize: 13.5, color: '#cfc5b0', lineHeight: 1.65 } }, sel.desc),
                 (sel.lootPool && sel.lootPool.length)
                   ? h('div', { className: 'ac-card', style: { background: '#18141c', padding: 10 } },
-                      h('div', { style: { fontSize: 11, fontWeight: 700, color: '#d7ccb8', marginBottom: 7 } }, '当地常见产出与探索物资'),
+                      h('div', { style: { fontSize: 12, fontWeight: 700, color: '#d7ccb8', marginBottom: 7 } }, '当地常见产出与探索物资'),
                       h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
                         sel.lootPool.map(function (lid) {
-                          return h('div', { key: lid, style: { display: 'flex', alignItems: 'center', gap: 6, padding: '2px 8px 2px 3px', borderRadius: 4, background: '#110f14', border: '1px solid #2a242d' } },
+                          return h('div', { key: lid, style: { display: 'flex', alignItems: 'center', gap: 6, padding: '3px 8px 3px 4px', borderRadius: 4, background: '#110f14', border: '1px solid #2a242d' } },
                             h(ItemArtPlate, { ui: ui, itemId: lid, name: ITEM_ZH[lid] || lid, size: 'sm' }),
-                            h('span', { style: { fontSize: 11, color: '#d8ceb8' } }, ITEM_ZH[lid] || lid)
+                            h('span', { style: { fontSize: 12, color: '#d8ceb8' } }, ITEM_ZH[lid] || lid)
                           );
                         })
                       )
@@ -648,8 +646,8 @@ export const PLUGIN_MODALS_JS = `
                   : null,
                 sel.hasMarket && marketEntries.length
                   ? h('div', { className: 'ac-card', style: { background: '#19151c', padding: 10 } },
-                      h('div', { className: 'ac-green', style: { fontSize: 11.5, fontWeight: 700, marginBottom: 5 } }, '⚖ 行商物价与套利风声'),
-                      h('div', { className: 'ac-mono', style: { display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: 11 } },
+                      h('div', { className: 'ac-green', style: { fontSize: 12.5, fontWeight: 700, marginBottom: 5 } }, '⚖ 行商物价与套利风声'),
+                      h('div', { className: 'ac-mono', style: { display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: 12 } },
                         marketEntries.map(function (iid) {
                           var mult = sel.marketMultiplier[iid];
                           var pct = Math.round((mult - 1) * 100);
@@ -664,9 +662,9 @@ export const PLUGIN_MODALS_JS = `
                   ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 7 } },
                       EngravedDivider('当地密约悬赏'),
                       selCons.map(function (ct) {
-                        return h('div', { key: ct.id, className: 'ac-card ' + (ct.spawnsBossId ? 'ac-card-crimson' : ''), style: { padding: 9 } },
+                        return h('div', { key: ct.id, className: 'ac-card ' + (ct.spawnsBossId ? 'ac-card-crimson' : ''), style: { padding: 10 } },
                           h('div', { className: 'ac-row' },
-                            h('strong', { style: { fontSize: 12 } }, (ct.spawnsBossId ? '☠ ' : '📜 ') + ct.title),
+                            h('strong', { style: { fontSize: 13 } }, (ct.spawnsBossId ? '☠ ' : '📜 ') + ct.title),
                             h('span', { className: 'ac-gold ac-mono' }, ct.rewardGold + 'G')
                           ),
                           h('div', { className: 'ac-muted', style: { marginTop: 3 } },
@@ -678,7 +676,7 @@ export const PLUGIN_MODALS_JS = `
                   : null,
                 h('div', { className: 'ac-row', style: { paddingTop: 10, borderTop: '1px solid #29232a', marginTop: 'auto' } },
                   sel.id === cur.id
-                    ? h('span', { className: 'ac-gold', style: { fontSize: 12 } }, '📍 车队当前驻扎于此')
+                    ? h('span', { className: 'ac-gold', style: { fontSize: 13 } }, '📍 车队当前驻扎于此')
                     : h('span', { className: 'ac-mono ac-muted' }, '迁徙耗时 ' + hours + 'h · 消耗燃料 ×' + fuelCost),
                   sel.id !== cur.id
                     ? h('button', {
@@ -768,7 +766,7 @@ export const PLUGIN_MODALS_JS = `
           h('div', { className: 'ac-modal-body ac-parchment' },
             tab === 'atlas'
               ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
-                  h('div', { className: 'ac-muted', style: { fontSize: 12 } }, '灰轮行会穿行碎疆走廊所绘的六处核心据点手记。点击任意据点可展开战略大舆图并规划行军路线。'),
+                  h('div', { className: 'ac-muted', style: { fontSize: 13 } }, '灰轮行会穿行碎疆走廊所绘的六处核心据点手记。点击任意据点可展开战略大舆图并规划行军路线。'),
                   h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 } },
                     (world.nodes || []).map(function (n) {
                       var isHere = st && st.nodeId === n.id;
@@ -778,8 +776,8 @@ export const PLUGIN_MODALS_JS = `
                           h('div', { style: { position: 'absolute', inset: 0, background: 'linear-gradient(to top, #201c28, transparent, rgba(0,0,0,0.15))' } }),
                           h('div', { className: 'ac-row', style: { position: 'absolute', left: 12, right: 12, bottom: 8, alignItems: 'flex-end' } },
                             h('div', null,
-                              h('div', { className: 'ac-disp', style: { fontSize: 15, fontWeight: 700, color: '#faf3e2' } }, n.name),
-                              h('div', { style: { fontSize: 11, color: '#e3d9c3' } }, n.subtitle)
+                              h('div', { className: 'ac-disp', style: { fontSize: 16, fontWeight: 700, color: '#faf3e2' } }, n.name),
+                              h('div', { style: { fontSize: 12, color: '#e3d9c3' } }, n.subtitle)
                             ),
                             h('span', { className: 'ac-mono ' + (isHere ? 'ac-gold' : n.danger >= 3 ? 'ac-red' : 'ac-muted') },
                               isHere ? '当前驻扎' : '危险度 ' + (n.danger === 3 ? '★★★' : n.danger === 2 ? '★★' : '★')
@@ -787,11 +785,11 @@ export const PLUGIN_MODALS_JS = `
                           )
                         ),
                         h('div', { style: { padding: 12, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10 } },
-                          h('p', { style: { margin: 0, fontSize: 12, color: '#cfc5b0', lineHeight: 1.6 } }, n.desc),
-                          h('div', { className: 'ac-row', style: { paddingTop: 8, borderTop: '1px solid #252028', fontSize: 11 } },
+                          h('p', { style: { margin: 0, fontSize: 13.5, color: '#cfc5b0', lineHeight: 1.65 } }, n.desc),
+                          h('div', { className: 'ac-row', style: { paddingTop: 8, borderTop: '1px solid #252028', fontSize: 12 } },
                             h('span', { className: 'ac-mono ac-muted' }, n.hasMarket ? '设行商市集 · 可交易补给' : '野外危险地段'),
                             props.onSelectMapNode
-                              ? h('button', { type: 'button', className: 'ac-btn ac-btn-gold', style: { padding: '3px 9px', fontSize: 11 }, onClick: function () { props.onSelectMapNode(n.id); } }, '📍 在舆图检视')
+                              ? h('button', { type: 'button', className: 'ac-btn ac-btn-sm ac-btn-gold', onClick: function () { props.onSelectMapNode(n.id); } }, '📍 在舆图检视')
                               : null
                           )
                         )
@@ -994,11 +992,11 @@ export const PLUGIN_MODALS_JS = `
 
               // Right column
               h('div', { style: { display: 'flex', flexDirection: 'column', gap: 13, minWidth: 0 } },
-                h('div', { className: 'ac-card', style: { padding: 12 } },
-                  h('p', { className: 'ac-chronicle-font', style: { margin: 0, fontSize: 13, color: '#ebe2ce', lineHeight: 1.65 } }, comp.personaPrompt)
+                h('div', { className: 'ac-card', style: { padding: 13 } },
+                  h('p', { className: 'ac-chronicle-font', style: { margin: 0, fontSize: 14.5, color: '#ebe2ce', lineHeight: 1.7 } }, comp.personaPrompt)
                 ),
                 deadOrGone && comp.deathNote
-                  ? h('div', { className: 'ac-card ac-card-crimson', style: { fontSize: 12, color: '#f6d3d0' } }, comp.deathNote)
+                  ? h('div', { className: 'ac-card ac-card-crimson', style: { fontSize: 13, color: '#f6d3d0' } }, comp.deathNote)
                   : null,
                 !deadOrGone
                   ? [
@@ -1011,13 +1009,13 @@ export const PLUGIN_MODALS_JS = `
                         ? h('div', { key: 'res', className: 'ac-card', style: { background: '#121015', display: 'flex', flexDirection: 'column', gap: 7 } },
                             comp.maxSpellSlots > 0 ? StatGaugeBar('1 环法术位（另含 0 环戏法）', comp.spellSlots, comp.maxSpellSlots, comp.maxSpellSlots, 'azure', comp.spellSlots > 0 ? '可施法' : '已耗尽', true) : null,
                             comp.maxAmmo > 0 ? StatGaugeBar('镀银弩矢存量', comp.ammo, comp.maxAmmo, 5, 'brass', comp.ammo <= 2 ? '告急' : '充足', true) : null,
-                            (comp.injuries && comp.injuries.length) ? h('div', { className: 'ac-red', style: { fontSize: 11.5 } }, '❤ 伤势记录：' + comp.injuries.join(' / ')) : null,
-                            (comp.quirks && comp.quirks.length) ? h('div', { style: { fontSize: 11.5, color: '#d69a5c' } }, '⚠ 行为怪癖：' + comp.quirks.join(' / ')) : null
+                            (comp.injuries && comp.injuries.length) ? h('div', { className: 'ac-red', style: { fontSize: 12.5 } }, '❤ 伤势记录：' + comp.injuries.join(' / ')) : null,
+                            (comp.quirks && comp.quirks.length) ? h('div', { style: { fontSize: 12.5, color: '#d69a5c' } }, '⚠ 行为怪癖：' + comp.quirks.join(' / ')) : null
                           )
                         : null,
                       h('div', { key: 'care', style: { display: 'flex', flexDirection: 'column', gap: 7 } },
                         h('div', { className: 'ac-row' },
-                          h('span', { style: { fontSize: 12, fontWeight: 700, color: '#d7ccb8' } }, '营地战地照料（0 Token）'),
+                          h('span', { style: { fontSize: 13, fontWeight: 700, color: '#d7ccb8' } }, '营地战地照料'),
                           h('span', { className: 'ac-mono ac-muted' }, '直接调拨行囊物资')
                         ),
                         h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 7 } },
@@ -1025,26 +1023,26 @@ export const PLUGIN_MODALS_JS = `
                             type: 'button',
                             disabled: props.busy || bandageQty <= 0 || comp.hp >= comp.maxHp,
                             className: 'ac-btn',
-                            style: { justifyContent: 'flex-start', padding: '7px 9px', textAlign: 'left' },
+                            style: { justifyContent: 'flex-start', padding: '8px 10px', textAlign: 'left' },
                             onClick: function () { props.onUseItem('bandage', comp.id); }
                           },
                             h(ItemArtPlate, { ui: ui, itemId: 'bandage', name: '止血亚麻绷带', size: 'sm', category: 'medical' }),
                             h('div', null,
-                              h('div', { style: { fontSize: 11.5 } }, '包扎绷带 · 余 ' + bandageQty),
-                              h('div', { className: 'ac-mono ac-green', style: { fontSize: 10 } }, '+14 HP · 清轻伤')
+                              h('div', { style: { fontSize: 12.5 } }, '包扎绷带 · 余 ' + bandageQty),
+                              h('div', { className: 'ac-mono ac-green', style: { fontSize: 11 } }, '+14 HP · 清轻伤')
                             )
                           ),
                           h('button', {
                             type: 'button',
                             disabled: props.busy || herbQty <= 0,
                             className: 'ac-btn',
-                            style: { justifyContent: 'flex-start', padding: '7px 9px', textAlign: 'left' },
+                            style: { justifyContent: 'flex-start', padding: '8px 10px', textAlign: 'left' },
                             onClick: function () { props.onUseItem('herb_poultice', comp.id); }
                           },
                             h(ItemArtPlate, { ui: ui, itemId: 'herb_poultice', name: '安神苦艾膏', size: 'sm', category: 'medical' }),
                             h('div', null,
-                              h('div', { style: { fontSize: 11.5 } }, '敷苦艾膏 · 余 ' + herbQty),
-                              h('div', { className: 'ac-mono ac-gold', style: { fontSize: 10 } }, '-18 压力 · 治感染')
+                              h('div', { style: { fontSize: 12.5 } }, '敷苦艾膏 · 余 ' + herbQty),
+                              h('div', { className: 'ac-mono ac-gold', style: { fontSize: 11 } }, '-18 压力 · 治感染')
                             )
                           ),
                           comp.maxSpellSlots > 0
@@ -1052,13 +1050,13 @@ export const PLUGIN_MODALS_JS = `
                                 type: 'button',
                                 disabled: props.busy || incenseQty <= 0 || comp.spellSlots >= comp.maxSpellSlots,
                                 className: 'ac-btn ac-btn-azure',
-                                style: { justifyContent: 'flex-start', padding: '7px 9px', textAlign: 'left' },
+                                style: { justifyContent: 'flex-start', padding: '8px 10px', textAlign: 'left' },
                                 onClick: function () { props.onUseItem('incense', comp.id); }
                               },
                                 h(ItemArtPlate, { ui: ui, itemId: 'incense', name: '灰烬祈祷熏香', size: 'sm', category: 'tactical' }),
                                 h('div', null,
-                                  h('div', { style: { fontSize: 11.5 } }, '祈祷熏香 · 余 ' + incenseQty),
-                                  h('div', { className: 'ac-mono ac-azure', style: { fontSize: 10 } }, '恢复 +1 环法术位')
+                                  h('div', { style: { fontSize: 12.5 } }, '祈祷熏香 · 余 ' + incenseQty),
+                                  h('div', { className: 'ac-mono ac-azure', style: { fontSize: 11 } }, '恢复 +1 环法术位')
                                 )
                               )
                             : null,
@@ -1067,13 +1065,13 @@ export const PLUGIN_MODALS_JS = `
                                 type: 'button',
                                 disabled: props.busy || boltsQty <= 0 || comp.ammo >= comp.maxAmmo,
                                 className: 'ac-btn ac-btn-emerald',
-                                style: { justifyContent: 'flex-start', padding: '7px 9px', textAlign: 'left' },
+                                style: { justifyContent: 'flex-start', padding: '8px 10px', textAlign: 'left' },
                                 onClick: function () { props.onUseItem('silver_bolts', comp.id); }
                               },
                                 h(ItemArtPlate, { ui: ui, itemId: 'silver_bolts', name: '镀银弩矢束', size: 'sm', category: 'tactical' }),
                                 h('div', null,
-                                  h('div', { style: { fontSize: 11.5 } }, '补镀银矢 · 余 ' + boltsQty),
-                                  h('div', { className: 'ac-mono ac-green', style: { fontSize: 10 } }, '+4 枚银弩矢')
+                                  h('div', { style: { fontSize: 12.5 } }, '补镀银矢 · 余 ' + boltsQty),
+                                  h('div', { className: 'ac-mono ac-green', style: { fontSize: 11 } }, '+4 枚银弩矢')
                                 )
                               )
                             : null
@@ -1089,11 +1087,11 @@ export const PLUGIN_MODALS_JS = `
                               type: 'button',
                               disabled: props.busy,
                               className: 'ac-btn' + (active ? ' ac-btn-gold' : ''),
-                              style: { flexDirection: 'column', gap: 2, padding: '7px 4px', whiteSpace: 'normal' },
+                              style: { flexDirection: 'column', gap: 2, padding: '8px 4px', whiteSpace: 'normal' },
                               onClick: function () { props.onAssign(comp.id, a.id); }
                             },
-                              h('span', { style: { fontWeight: 700 } }, a.label),
-                              h('span', { className: 'ac-muted', style: { fontSize: 9.5 } }, a.desc)
+                              h('span', { style: { fontWeight: 700, fontSize: 13 } }, a.label),
+                              h('span', { className: 'ac-muted', style: { fontSize: 11 } }, a.desc)
                             );
                           })
                         )
@@ -1109,15 +1107,15 @@ export const PLUGIN_MODALS_JS = `
                       className: 'ac-card ' + (unlocked ? 'ac-card-gold' : ''),
                       style: { opacity: unlocked ? 1 : 0.72, padding: 10 }
                     },
-                      h('div', { className: 'ac-row', style: { fontSize: 12 } },
+                      h('div', { className: 'ac-row', style: { fontSize: 13 } },
                         h('span', { style: { fontWeight: 700 } }, (unlocked ? '🔓 ' : '🔒 ') + '第 ' + sec.tier + ' 阶 · ' + sec.title),
                         !unlocked
-                          ? h('span', { className: 'ac-mono ac-muted', style: { fontSize: 10.5 } },
+                          ? h('span', { className: 'ac-mono ac-muted', style: { fontSize: 11.5 } },
                               '第 ' + sec.minDay + ' 天 · 信任 ≥ ' + sec.minTrust + (st.day >= sec.minDay && comp.trust >= sec.minTrust ? '（即将揭晓）' : '')
                             )
-                          : h('span', { className: 'ac-mono ac-gold', style: { fontSize: 10.5 } }, '✦ 已解封')
+                          : h('span', { className: 'ac-mono ac-gold', style: { fontSize: 11.5 } }, '✦ 已解封')
                       ),
-                      unlocked ? h('p', { style: { margin: '6px 0 0', fontSize: 12, color: '#cfc5b0', lineHeight: 1.55 } }, sec.text) : null
+                      unlocked ? h('p', { style: { margin: '6px 0 0', fontSize: 13, color: '#cfc5b0', lineHeight: 1.6 } }, sec.text) : null
                     );
                   })
                 )

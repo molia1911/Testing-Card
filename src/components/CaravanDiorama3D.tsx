@@ -789,10 +789,10 @@ export function CaravanCompact3DCard(props: CaravanDioramaProps) {
             <button
               type="button"
               onClick={props.onExpand}
-              className="flex items-center gap-1 text-[#e6c27a] hover:text-[#f4ecda] cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1 text-[13px] text-[#e6c27a] hover:text-[#f4ecda] cursor-pointer whitespace-nowrap"
             >
-              <Maximize2 className="w-3 h-3" />
-              <span>全屏检视</span>
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>放大绘卷</span>
             </button>
           )}
         </div>

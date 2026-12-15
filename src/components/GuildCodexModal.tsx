@@ -59,10 +59,10 @@ export function GuildCodexModal({
           <div className="flex items-center gap-2.5 min-w-0">
             <BookOpen className="w-5 h-5 text-[#e0b86b] shrink-0" />
             <div className="min-w-0">
-              <div className="font-display text-base md:text-lg font-bold text-[#faf3e2] truncate">
+              <div className="font-display text-lg font-bold text-[#faf3e2] truncate">
                 碎疆行会见闻录
               </div>
-              <div className="text-[11px] font-data text-[#b8ae9c] truncate">
+              <div className="text-xs font-data text-[#b8ae9c] truncate">
                 {state.playerName} · {state.originTitle} · 第 {state.day} 天 · 已清剿{' '}
                 {state.killsCount} 批强敌
               </div>
@@ -85,7 +85,7 @@ export function GuildCodexModal({
                     key={t.id}
                     type="button"
                     onClick={() => setTab(t.id)}
-                    className={`py-1 px-2.5 rounded text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                    className={`py-1.5 px-3 rounded text-[13px] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                       active
                         ? 'bg-[#c89b54]/24 text-[#faf3e2] border border-[#e0b86b]/60'
                         : 'text-[#b5aa98] hover:text-[#f4ecda] border border-transparent'
@@ -102,9 +102,9 @@ export function GuildCodexModal({
               type="button"
               onClick={onClose}
               aria-label="关闭见闻录"
-              className="py-1.5 px-3 rounded border border-[#4a3f4f] bg-[#231d2c] hover:border-[#e0b86b] text-xs text-[#f0e7d5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="py-2 px-3.5 rounded border border-[#4a3f4f] bg-[#231d2c] hover:border-[#e0b86b] text-[13px] text-[#f0e7d5] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
               <span>关闭</span>
             </button>
           </div>
@@ -114,7 +114,7 @@ export function GuildCodexModal({
         <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 bg-parchment-grain space-y-5">
           {tab === 'atlas' && (
             <>
-              <div className="text-xs text-[#c4b8a4] leading-relaxed">
+              <div className="text-[13.5px] text-[#c4b8a4] leading-relaxed">
                 灰轮行会穿行碎疆走廊所绘的六处核心据点手记。点击任意据点画幅可展开战略大舆图并规划行军路线。
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -141,10 +141,10 @@ export function GuildCodexModal({
                             <div className="font-display text-base font-bold text-[#faf3e2]">
                               {n.name}
                             </div>
-                            <div className="text-[11px] text-[#e3d9c3]">{n.subtitle}</div>
+                            <div className="text-xs text-[#e3d9c3]">{n.subtitle}</div>
                           </div>
                           <span
-                            className={`text-[11px] font-data whitespace-nowrap ${
+                            className={`text-xs font-data whitespace-nowrap ${
                               isHere
                                 ? 'text-[#f0cb7f]'
                                 : n.danger >= 3
@@ -157,8 +157,8 @@ export function GuildCodexModal({
                         </div>
                       </div>
                       <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
-                        <p className="text-xs text-[#cfc5b0] leading-relaxed">{n.desc}</p>
-                        <div className="flex items-center justify-between text-[11px] pt-2 border-t border-[#252028]">
+                        <p className="text-[13.5px] text-[#cfc5b0] leading-[1.65]">{n.desc}</p>
+                        <div className="flex items-center justify-between text-xs pt-2 border-t border-[#252028]">
                           <span className="font-data text-[#968c7d]">
                             {n.hasMarket ? '设行商市集 · 可交易补给' : '野外危险地段'}
                           </span>
@@ -168,7 +168,7 @@ export function GuildCodexModal({
                               onClick={() => onSelectMapNode(n.id)}
                               className="text-[#c89b54] hover:text-[#f4ecda] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                             >
-                              <MapPin className="w-3 h-3" />
+                              <MapPin className="w-3.5 h-3.5" />
                               <span>在舆图检视</span>
                             </button>
                           )}
@@ -194,10 +194,10 @@ export function GuildCodexModal({
                   />
                 </div>
                 <div className="p-4 space-y-1.5">
-                  <div className="font-display text-sm font-bold text-[#f0cb7f]">
+                  <div className="font-display text-base font-bold text-[#f0cb7f]">
                     灰轮行会 · 篝火边的一夜
                   </div>
-                  <p className="text-xs text-[#dfd5be] leading-relaxed">
+                  <p className="text-[13.5px] text-[#dfd5be] leading-[1.65]">
                     六位随行或潜伏于碎疆酒馆的同行者档案。随着同行天数与信任度提升，各自深埋的隐秘将逐层解锁。
                   </p>
                 </div>
@@ -229,7 +229,7 @@ export function GuildCodexModal({
                               {c.name}
                             </span>
                             <span
-                              className={`text-[11px] font-data whitespace-nowrap shrink-0 ${
+                              className={`text-xs font-data whitespace-nowrap shrink-0 ${
                                 deadOrGone
                                   ? 'text-[#cf6863]'
                                   : c.recruited
@@ -249,7 +249,7 @@ export function GuildCodexModal({
                           <div className="text-xs text-[#b8ae9c]">
                             {c.title} · {c.factionTag} · {IDEAL_TAG_LABEL[c.idealTag]}
                           </div>
-                          <div className="text-[11px] text-[#8e8475]">{c.role} · 日薪 {c.dailyWage}G</div>
+                          <div className="text-xs text-[#8e8475]">{c.role} · 日薪 {c.dailyWage}G</div>
                           <div className="grid grid-cols-2 gap-2 pt-0.5">
                             <StatGaugeBar
                               label="体魄"
@@ -271,25 +271,25 @@ export function GuildCodexModal({
                         </div>
                       </div>
 
-                      <p className="text-xs text-[#cfc5b0] leading-relaxed">{c.personaPrompt}</p>
+                      <p className="text-[13.5px] text-[#cfc5b0] leading-[1.65]">{c.personaPrompt}</p>
 
                       <div className="pt-2 border-t border-[#262129] space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px]">
+                        <div className="flex items-center justify-between text-xs">
                           <span className="text-[#968c7d]">人物隐秘阶梯</span>
                           <span className="font-data text-[#c89b54]">
                             已揭露 {c.secretTier}/3
                           </span>
                         </div>
                         {c.secretTier === 0 ? (
-                          <div className="text-[11px] text-[#6d655a] flex items-center gap-1.5">
-                            <Lock className="w-3 h-3 shrink-0" />
+                          <div className="text-xs text-[#7d7468] flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
                             <span>同行日久并建立信任后，方肯吐露过往真相</span>
                           </div>
                         ) : (
                           c.secrets
                             .filter((s) => s.tier <= c.secretTier)
                             .map((s) => (
-                              <div key={s.tier} className="text-[11px] text-[#e6dec8] leading-relaxed">
+                              <div key={s.tier} className="text-xs text-[#e6dec8] leading-relaxed">
                                 <span className="text-[#c89b54]">[{s.title}]</span> {s.text}
                               </div>
                             ))
@@ -307,25 +307,25 @@ export function GuildCodexModal({
               {/* Expedition Tally Banner */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-3 rounded-md bg-[#17141a] border border-[#2d2730]">
-                  <div className="text-[11px] text-[#8e8475]">远征章回</div>
+                  <div className="text-xs text-[#9b9181]">远征章回</div>
                   <div className="mt-1 font-data text-base font-semibold text-[#f4ecda]">
                     第 {state.chapter} 幕 · 第 {state.day} 天
                   </div>
                 </div>
                 <div className="p-3 rounded-md bg-[#17141a] border border-[#2d2730]">
-                  <div className="text-[11px] text-[#8e8475]">清剿强敌</div>
+                  <div className="text-xs text-[#9b9181]">清剿强敌</div>
                   <div className="mt-1 font-data text-base font-semibold text-[#e6c27a]">
                     {state.killsCount} 批
                   </div>
                 </div>
                 <div className="p-3 rounded-md bg-[#17141a] border border-[#2d2730]">
-                  <div className="text-[11px] text-[#8e8475]">已结清悬赏</div>
+                  <div className="text-xs text-[#9b9181]">已结清悬赏</div>
                   <div className="mt-1 font-data text-base font-semibold text-[#7db388]">
                     {completedContracts} 份
                   </div>
                 </div>
                 <div className="p-3 rounded-md bg-[#17141a] border border-[#2d2730]">
-                  <div className="text-[11px] text-[#8e8475]">异怪收录</div>
+                  <div className="text-xs text-[#9b9181]">异怪收录</div>
                   <div className="mt-1 font-data text-base font-semibold text-[#c89b54]">
                     {state.discoveredBestiary.length}/{enemyEntries.length}
                   </div>
@@ -361,10 +361,10 @@ export function GuildCodexModal({
 
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-sm font-semibold text-[#f4ecda]">
+                          <span className="text-[15px] font-semibold text-[#f4ecda]">
                             {seen ? en.name : '？？？ · 未遭遇目标'}
                           </span>
-                          <span className="text-[11px] font-data text-[#c89b54] shrink-0">
+                          <span className="text-xs font-data text-[#c89b54] shrink-0">
                             {seen
                               ? `HP ${en.maxHp} · 攻 ${en.attackPower}`
                               : en.isBoss
@@ -374,14 +374,14 @@ export function GuildCodexModal({
                         </div>
                         {seen ? (
                           <>
-                            <div className="text-[11px] text-[#9b9181]">{en.subtitle}</div>
-                            <p className="text-[11px] text-[#cf6863] leading-relaxed">{en.trait}</p>
-                            <p className="text-[11px] text-[#7db388] leading-relaxed">
+                            <div className="text-xs text-[#9b9181]">{en.subtitle}</div>
+                            <p className="text-xs text-[#cf6863] leading-relaxed">{en.trait}</p>
+                            <p className="text-xs text-[#7db388] leading-relaxed">
                               弱点策略：{en.weaknessHint}
                             </p>
                           </>
                         ) : (
-                          <p className="text-xs text-[#6d655a] leading-relaxed">
+                          <p className="text-[13px] text-[#7d7468] leading-relaxed">
                             尚未在战斗中正面交锋。遭遇后将自动收录画鉴与破防弱点。
                           </p>
                         )}
@@ -405,12 +405,12 @@ export function GuildCodexModal({
                       <div className="flex items-center gap-2.5 min-w-0">
                         <FactionSigilSvg factionId={fid} />
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#f0e7d5]">{meta.name}</div>
-                          <div className="text-[11px] text-[#8e8475] truncate">{meta.desc}</div>
+                          <div className="text-[13px] font-semibold text-[#f0e7d5]">{meta.name}</div>
+                          <div className="text-xs text-[#8e8475] truncate">{meta.desc}</div>
                         </div>
                       </div>
                       <span
-                        className={`text-xs font-data shrink-0 flex items-center gap-1 ${
+                        className={`text-[13px] font-data shrink-0 flex items-center gap-1 ${
                           val >= 20
                             ? 'text-[#7db388]'
                             : val <= -15
@@ -418,7 +418,7 @@ export function GuildCodexModal({
                             : 'text-[#c89b54]'
                         }`}
                       >
-                        <Shield className="w-3 h-3" />
+                        <Shield className="w-3.5 h-3.5" />
                         <span>{val > 0 ? `+${val}` : val}</span>
                       </span>
                     </div>
