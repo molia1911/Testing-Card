@@ -1,6 +1,7 @@
 import {
   ActiveDilemma,
   AssignmentType,
+  BondSynergyDefinition,
   ChronicleEntry,
   Companion,
   DiceRollRecord,
@@ -8,18 +9,21 @@ import {
   GameState,
   OriginPreset,
   PerkId,
+  RelicId,
   SkirmishActionType,
   StatKey,
   SuggestedChoice,
   WeatherType,
 } from './types';
 import {
+  BOND_SYNERGIES,
   createInitialCompanions,
   createInitialContracts,
   createInitialInventory,
   ENEMY_TEMPLATES,
   ORIGIN_PRESETS,
   PERK_CATALOG,
+  RELIC_CATALOG,
   WORLD_NODES,
 } from './world';
 
@@ -75,6 +79,35 @@ export function getAbsentCompanions(state: GameState): Companion[] {
   return getAliveCompanions(state).filter((c) => !presentIds.has(c.id));
 }
 
+export function getActiveBondSynergies(
+  state: GameState,
+  scope: 'combat' | 'camp' = 'combat'
+): BondSynergyDefinition[] {
+  const pool =
+    scope === 'camp'
+      ? getAliveCompanions(state).filter((c) => c.assignment !== 'forage')
+      : getPresentCompanions(state);
+  const byId = new Map(pool.map((c) => [c.id, c]));
+  return BOND_SYNERGIES.filter((syn) => {
+    const a = byId.get(syn.companionIds[0]);
+    const b = byId.get(syn.companionIds[1]);
+    return Boolean(a && b && a.trust >= syn.minTrust && b.trust >= syn.minTrust);
+  });
+}
+
+function tryUnlockNextRelic(state: GameState, receipts: string[]) {
+  const unowned = RELIC_CATALOG.filter((r) => !state.unlockedRelics.includes(r.id));
+  if (unowned.length === 0) return;
+  const relic = unowned[0];
+  state.unlockedRelics = [...state.unlockedRelics, relic.id];
+  if (state.equippedRelics.length < 2) {
+    state.equippedRelics = [...state.equippedRelics, relic.id];
+    receipts.push(`发掘车厢遗物【${relic.name}】并已自动镶嵌至主帅车匣！`);
+  } else {
+    receipts.push(`发掘车厢遗物【${relic.name}】（可在车队遗物匣中替换镶嵌）`);
+  }
+}
+
 export function getItemSellPrice(state: GameState, itemId: string): number {
   const item = state.inventory.find((i) => i.id === itemId);
   if (!item) return 0;
@@ -82,7 +115,8 @@ export function getItemSellPrice(state: GameState, itemId: string): number {
   const mult = node.marketMultiplier?.[itemId] ?? 1;
   const guildRep = state.factions.silver_guild ?? 0;
   const repBonus = guildRep >= 25 ? 1.1 : guildRep <= -20 ? 0.85 : 1;
-  return Math.max(4, Math.round(item.price * mult * repBonus));
+  const lanternBonus = state.equippedRelics.includes('nightcrow_lantern') ? 1.12 : 1;
+  return Math.max(4, Math.round(item.price * mult * repBonus * lanternBonus));
 }
 
 export function getItemBuyPrice(state: GameState, itemId: string, basePrice: number): number {
@@ -329,17 +363,23 @@ function processDailyRollover(state: GameState, receipts: string[]) {
     receipts.push(`欠薪警告！钱袋不足以支付 ${wageNeed} 第纳尔，全员信任度 -7，士气 -12`);
   }
 
+  const hasAnvilCore = state.equippedRelics.includes('dwarf_anvil_core');
+  const hasSaintCenser = state.equippedRelics.includes('saint_censer');
+
   for (const c of alive) {
     c.spellSlots = c.maxSpellSlots;
     if (c.injuries.includes('伤口化脓')) {
       c.hp = clamp(c.hp - 3, 0, c.maxHp);
+    }
+    if (hasSaintCenser) {
+      c.stress = clamp(c.stress - 5, 0, 100);
     }
     if (c.assignment === 'rest') {
       const heal = 6 + state.caravan.infirmaryLevel * 3;
       c.hp = clamp(c.hp + heal, 0, c.maxHp);
       c.stress = clamp(c.stress - 10, 0, 100);
     } else if (c.assignment === 'forge') {
-      const fix = 6 + state.caravan.forgeLevel * 4;
+      const fix = 6 + state.caravan.forgeLevel * 4 + (hasAnvilCore ? 4 : 0);
       state.caravan.hull = clamp(state.caravan.hull + fix, 0, state.caravan.maxHull);
     } else if (c.assignment === 'forage') {
       const gainedRations = Math.random() < 0.7 ? 2 : 1;
@@ -350,7 +390,16 @@ function processDailyRollover(state: GameState, receipts: string[]) {
 
   if (state.sceneMode === 'camp') {
     state.playerStats.hp = clamp(state.playerStats.hp + 4, 0, state.playerStats.maxHp);
-    state.playerStats.stress = clamp(state.playerStats.stress - 6, 0, 100);
+    state.playerStats.stress = clamp(
+      state.playerStats.stress - (6 + (hasSaintCenser ? 5 : 0)),
+      0,
+      100
+    );
+  } else if (hasSaintCenser) {
+    state.playerStats.stress = clamp(state.playerStats.stress - 5, 0, 100);
+  }
+  if (hasSaintCenser) {
+    receipts.push('圣堂青铜香炉余烟袅袅：全员过夜额外平复 -5 压力');
   }
 
   for (const r of state.ravens) {
@@ -425,6 +474,13 @@ export function createInitialState(
     night_crows: 5 + (preset.factionBonus.night_crows ?? 0),
   };
 
+  const starterRelic: RelicId =
+    preset.id === 'liquidator'
+      ? 'nightcrow_lantern'
+      : preset.id === 'quartermaster'
+      ? 'dwarf_anvil_core'
+      : 'saint_censer';
+
   return {
     screen: 'PLAYING',
     chapter: 1,
@@ -439,6 +495,10 @@ export function createInitialState(
     worldTension: 10,
     renownPoints: 2,
     unlockedPerks: [],
+    unlockedRelics: [starterRelic],
+    equippedRelics: [starterRelic],
+    campBuff: 'none',
+    lastCampOrderDay: 0,
     discoveredBestiary: [],
     killsCount: 0,
     playerName,
@@ -510,7 +570,9 @@ export function travelToNode(prev: GameState, targetNodeId: string): GameState {
   const toNode = getNode(targetNodeId);
   const hours = getTravelHours(fromNode.id, toNode.id);
   const hasForcedMarch = state.unlockedPerks.includes('forced_march');
-  const fuelNeed = hasForcedMarch ? 1 : Math.max(1, Math.ceil(hours / 3));
+  const hasAstrolabe = state.equippedRelics.includes('bronze_astrolabe');
+  const baseFuel = hasForcedMarch ? 1 : Math.max(1, Math.ceil(hours / 3));
+  const fuelNeed = hasAstrolabe ? Math.max(1, baseFuel - 1) : baseFuel;
 
   if (state.caravan.fuel < fuelNeed) {
     pushChronicle(state, {
@@ -742,16 +804,35 @@ export function performDeterministicExplore(prev: GameState): GameState {
 
   const kael = escort.find((c) => c.id === 'kael');
   const scoutBonus = kael && kael.ammo > 0 ? 1 : 0;
-  const lightPenalty = node.danger >= 2 && !hasTorch ? -1 : 0;
+  const hasLantern = state.equippedRelics.includes('nightcrow_lantern');
+  const hasAstrolabe = state.equippedRelics.includes('bronze_astrolabe');
+  const hasWatchfulBuff = state.campBuff === 'watchful_eyes';
+  if (hasWatchfulBuff) state.campBuff = 'none';
+  const lightPenalty = node.danger >= 2 && !hasTorch && !hasLantern ? -1 : 0;
   const advState: 'advantage' | 'disadvantage' | 'normal' =
-    node.danger >= 2 ? (hasTorch ? 'advantage' : 'disadvantage') : kael ? 'advantage' : 'normal';
-  const modifier = state.playerStats.guile + scoutBonus + lightPenalty;
+    node.danger >= 2
+      ? hasTorch || hasLantern
+        ? 'advantage'
+        : 'disadvantage'
+      : kael
+      ? 'advantage'
+      : 'normal';
+  const modifier =
+    state.playerStats.guile +
+    scoutBonus +
+    lightPenalty +
+    (hasAstrolabe ? 1 : 0) +
+    (hasWatchfulBuff ? 2 : 0);
   const dc = 6 + node.danger * 2;
   const roll = roll2d6(
     modifier,
     dc,
     'guile',
-    hasTorch && node.danger >= 2 ? '松脂火把' : null,
+    hasTorch && node.danger >= 2
+      ? '松脂火把'
+      : hasWatchfulBuff
+      ? '哨戒预警(+2)'
+      : null,
     advState
   );
 
@@ -769,6 +850,12 @@ export function performDeterministicExplore(prev: GameState): GameState {
     }
     state.caravan.morale = clamp(state.caravan.morale + 4, 0, 100);
     state.renownPoints += 1;
+    if (
+      (roll.outcome === 'CRITICAL' || (node.danger >= 2 && Math.random() < 0.35)) &&
+      state.unlockedRelics.length < RELIC_CATALOG.length
+    ) {
+      tryUnlockNextRelic(state, receipts);
+    }
     resolveContractCompletion(state, node.id, receipts);
 
     const bandage = state.inventory.find((i) => i.id === 'bandage');
@@ -870,7 +957,11 @@ export function performSkirmishAction(
   const escort = getPresentCompanions(state);
   const receipts: string[] = [];
   let roll: DiceRollRecord | undefined;
-  const silverBonus = state.unlockedPerks.includes('silver_forging') ? 3 : 0;
+  const silverBonus =
+    (state.unlockedPerks.includes('silver_forging') ? 3 : 0) +
+    (state.equippedRelics.includes('dwarf_anvil_core') ? 2 : 0);
+  const sharpBonus = state.campBuff === 'sharpened_blades' ? 4 : 0;
+  const censerBonus = state.equippedRelics.includes('saint_censer') ? 3 : 0;
 
   if (action === 'fire_oil') {
     const oil = state.inventory.find((i) => i.id === 'fire_oil');
@@ -896,6 +987,47 @@ export function performSkirmishAction(
     enc.hp = Math.max(0, enc.hp - dmg);
     enc.suppressed = true;
     receipts.push(`撕开三环残卷【火球术】！爆裂火海吞没【${enc.name}】造成 ${dmg} 点巨额烈焰伤害并彻底压制敌势`);
+  } else if (action === 'combo_shield_alchemist') {
+    const aldric = escort.find((c) => c.id === 'aldric');
+    const vespera = escort.find((c) => c.id === 'vespera' && c.spellSlots > 0);
+    if (!aldric || !vespera) return prev;
+    vespera.spellSlots -= 1;
+    const dmg = 16 + state.playerStats.lore + sharpBonus;
+    if (sharpBonus > 0) state.campBuff = 'none';
+    enc.hp = Math.max(0, enc.hp - dmg);
+    enc.guarded = true;
+    enc.suppressed = true;
+    state.caravan.morale = clamp(state.caravan.morale + 4, 0, 100);
+    receipts.push(
+      `羁绊合击【盾护淬火】！奥德里克举盾掩护，维斯佩拉引爆炼金圣火轰出 ${dmg} 伤害（压制+护阵+士气 +4）`
+    );
+  } else if (action === 'combo_forge_silver') {
+    const mira = escort.find((c) => c.id === 'mira');
+    const kael = escort.find((c) => c.id === 'kael' && c.ammo > 0);
+    if (!mira || !kael) return prev;
+    kael.ammo -= 1;
+    const dmg = 18 + state.playerStats.might + silverBonus + sharpBonus;
+    if (sharpBonus > 0) state.campBuff = 'none';
+    enc.hp = Math.max(0, enc.hp - dmg);
+    enc.suppressed = true;
+    receipts.push(
+      `羁绊合击【破甲穿心矢】！米拉重锤震碎护甲，凯尔镀银弩矢直贯要害造成 ${dmg} 点穿透伤害并压制敌阵`
+    );
+  } else if (action === 'combo_vigil_spade') {
+    const seraphina = escort.find((c) => c.id === 'seraphina');
+    const baron = escort.find((c) => c.id === 'baron');
+    if (!seraphina || !baron) return prev;
+    const dmg = 15 + state.playerStats.lore + silverBonus + sharpBonus;
+    if (sharpBonus > 0) state.campBuff = 'none';
+    enc.hp = Math.max(0, enc.hp - dmg);
+    state.playerStats.stress = clamp(state.playerStats.stress - 5, 0, 100);
+    for (const c of escort) {
+      c.hp = clamp(c.hp + 6, 0, c.maxHp);
+      c.stress = clamp(c.stress - 5, 0, 100);
+    }
+    receipts.push(
+      `羁绊合击【安魂净葬】！瑟拉钉锤与巴隆铁锹夹击造成 ${dmg} 伤害，在场全员回血 +6、压力 -5`
+    );
   } else if (action === 'cantrip') {
     const caster = escort.find((c) => c.maxSpellSlots > 0);
     if (!caster) return prev;
@@ -916,7 +1048,7 @@ export function performSkirmishAction(
     const caster = escort.find((c) => c.spellSlots > 0);
     if (!caster) return prev;
     caster.spellSlots -= 1;
-    const heal = 11 + state.playerStats.lore;
+    const heal = 11 + state.playerStats.lore + censerBonus;
     state.playerStats.hp = clamp(state.playerStats.hp + heal, 0, state.playerStats.maxHp);
     state.playerStats.stress = clamp(state.playerStats.stress - 8, 0, 100);
     for (const c of escort) {
@@ -931,7 +1063,8 @@ export function performSkirmishAction(
     const aldric = escort.find((c) => c.id === 'aldric');
     if (!aldric) return prev;
     enc.guarded = true;
-    const bash = 7 + silverBonus;
+    const bash = 7 + silverBonus + sharpBonus;
+    if (sharpBonus > 0) state.campBuff = 'none';
     enc.hp = Math.max(0, enc.hp - bash);
     aldric.trust = clamp(aldric.trust + 2, 0, 100);
     receipts.push(`奥德里克重盾顶前护阵！反击盾击造成 ${bash} 伤害，本轮大幅减免全队所受反扑`);
@@ -942,11 +1075,13 @@ export function performSkirmishAction(
     roll = roll2d6(state.playerStats.guile + 2 + (enc.suppressed ? 1 : 0), 8, 'guile', '凯尔弩矢×1');
     const weaknessMult = enc.weaknessTag === 'silver_bolts' ? 5 : 0;
     if (roll.outcome === 'CRITICAL') {
-      const dmg = 18 + silverBonus + weaknessMult;
+      const dmg = 18 + silverBonus + weaknessMult + sharpBonus;
+      if (sharpBonus > 0) state.campBuff = 'none';
       enc.hp = Math.max(0, enc.hp - dmg);
       receipts.push(`凯尔穿眼狙杀暴击！【${enc.name}】-${dmg} HP`);
     } else if (roll.outcome === 'SUCCESS' || roll.outcome === 'COSTLY') {
-      const dmg = 12 + silverBonus + weaknessMult;
+      const dmg = 12 + silverBonus + weaknessMult + sharpBonus;
+      if (sharpBonus > 0) state.campBuff = 'none';
       enc.hp = Math.max(0, enc.hp - dmg);
       receipts.push(`凯尔冷箭点射命中：【${enc.name}】-${dmg} HP`);
     } else {
@@ -963,7 +1098,8 @@ export function performSkirmishAction(
         ? 5
         : 0;
     if (roll.outcome === 'CRITICAL' || roll.outcome === 'SUCCESS') {
-      const dmg = 11 + silverBonus + armoredBonus + (roll.outcome === 'CRITICAL' ? 4 : 0);
+      const dmg = 11 + silverBonus + armoredBonus + sharpBonus + (roll.outcome === 'CRITICAL' ? 4 : 0);
+      if (sharpBonus > 0) state.campBuff = 'none';
       enc.hp = Math.max(0, enc.hp - dmg);
       enc.suppressed = true;
       receipts.push(`米拉铁锤震甲重击！【${enc.name}】-${dmg} HP 并破除其凶焰压制`);
@@ -974,7 +1110,8 @@ export function performSkirmishAction(
   } else if (action === 'shovel_rend') {
     const baron = escort.find((c) => c.id === 'baron');
     if (!baron) return prev;
-    const dmg = 10 + silverBonus + Math.floor(state.playerStats.stress / 15);
+    const dmg = 10 + silverBonus + sharpBonus + Math.floor(state.playerStats.stress / 15);
+    if (sharpBonus > 0) state.campBuff = 'none';
     enc.hp = Math.max(0, enc.hp - dmg);
     receipts.push(`巴隆挥舞包铁掘墓铲狠狠劈落！造成 ${dmg} 点破防痛击`);
   } else if (action === 'retreat') {
@@ -1008,11 +1145,13 @@ export function performSkirmishAction(
     roll = roll2d6(mod, 8, 'might', arrowUsed ? '凯尔弩矢×1' : null);
 
     if (roll.outcome === 'CRITICAL') {
-      const dmg = 16 + silverBonus + (arrowUsed && enc.weaknessTag === 'silver_bolts' ? 5 : 0);
+      const dmg = 16 + silverBonus + sharpBonus + (arrowUsed && enc.weaknessTag === 'silver_bolts' ? 5 : 0);
+      if (sharpBonus > 0) state.campBuff = 'none';
       enc.hp = Math.max(0, enc.hp - dmg);
       receipts.push(`致命合击！重创【${enc.name}】-${dmg} HP`);
     } else if (roll.outcome === 'SUCCESS') {
-      const dmg = 11 + silverBonus + (arrowUsed && enc.weaknessTag === 'silver_bolts' ? 4 : 0);
+      const dmg = 11 + silverBonus + sharpBonus + (arrowUsed && enc.weaknessTag === 'silver_bolts' ? 4 : 0);
+      if (sharpBonus > 0) state.campBuff = 'none';
       enc.hp = Math.max(0, enc.hp - dmg);
       receipts.push(`稳健斩击与箭雨压制：【${enc.name}】-${dmg} HP`);
     } else if (roll.outcome === 'COSTLY') {
@@ -1038,9 +1177,12 @@ export function performSkirmishAction(
     receipts.push(
       `击溃【${enc.name}】！搜刮第纳尔 +${goldGain}、战利品【${loot?.name || tpl.lootItem} ×1】，历练点 +${enc.isBoss ? 3 : 1}`
     );
-    if (enc.isBoss && !state.chapterVictoryClaimed) {
-      state.chapterVictoryClaimed = true;
-      receipts.push('行会功业达成：你已斩断灰月血潮核心威胁，灰轮行会将在无尽沙盒中继续书写传奇！');
+    if (enc.isBoss) {
+      tryUnlockNextRelic(state, receipts);
+      if (!state.chapterVictoryClaimed) {
+        state.chapterVictoryClaimed = true;
+        receipts.push('行会功业达成：你已斩断灰月血潮核心威胁，灰轮行会将在无尽沙盒中继续书写传奇！');
+      }
     }
     resolveContractCompletion(state, state.nodeId, receipts, enc.isBoss ? enc.templateId : undefined);
     state.activeEncounter = null;
@@ -1498,6 +1640,132 @@ export function unlockPerkDeterministic(prev: GameState, perkId: PerkId): GameSt
   return state;
 }
 
+export function toggleEquipRelicDeterministic(prev: GameState, relicId: RelicId): GameState {
+  if (prev.sceneMode === 'crisis' || prev.activeDilemma) return prev;
+  if (!prev.unlockedRelics.includes(relicId)) return prev;
+  const relic = RELIC_CATALOG.find((r) => r.id === relicId);
+  if (!relic) return prev;
+
+  const state: GameState = structuredClone(prev);
+  if (state.equippedRelics.includes(relicId)) {
+    state.equippedRelics = state.equippedRelics.filter((id) => id !== relicId);
+    pushChronicle(state, {
+      kind: 'system_receipt',
+      text: `遗物匣调整：已卸下【${relic.name}】`,
+    });
+    return state;
+  }
+
+  if (state.equippedRelics.length >= 2) {
+    state.equippedRelics = [state.equippedRelics[1], relicId];
+  } else {
+    state.equippedRelics = [...state.equippedRelics, relicId];
+  }
+  pushChronicle(state, {
+    kind: 'system_receipt',
+    text: `遗物匣镶嵌：【${relic.name}】已激活（${relic.effectSummary}）`,
+  });
+  return state;
+}
+
+export function performCampCounselDeterministic(
+  prev: GameState,
+  companionId: string
+): GameState {
+  if (prev.sceneMode === 'crisis' || prev.activeDilemma) return prev;
+  if (prev.lastCampOrderDay >= prev.day) return prev;
+  const target = prev.companions.find(
+    (c) => c.id === companionId && c.recruited && c.alive && !c.departed
+  );
+  if (!target || target.assignment === 'forage') return prev;
+
+  const state: GameState = structuredClone(prev);
+  const comp = state.companions.find((c) => c.id === companionId)!;
+  state.lastCampOrderDay = state.day;
+  comp.trust = clamp(comp.trust + 5, 0, 100);
+  comp.stress = clamp(comp.stress - 6, 0, 100);
+  state.playerStats.stress = clamp(state.playerStats.stress - 4, 0, 100);
+
+  let counselLine = '“放心，今晚我的眼睛和刀都不会离开营地外围。”';
+  let counselTone = '沉稳回应';
+  let bonusReceipt = '';
+
+  if (comp.id === 'aldric' || comp.id === 'baron') {
+    state.campBuff = 'sharpened_blades';
+    counselLine =
+      comp.id === 'aldric'
+        ? '“盾沿刚刚重新敲紧了铜铆钉。下一仗不管谁拦路，我替大伙顶住第一下。”'
+        : '“铁锹锋口刚在石头上磨出白刃——活人死人来一个我拍扁一个。”';
+    counselTone = '战前砥砺';
+    bonusReceipt = '获得战术整备【锋锐擦刃】（下场战斗首击伤害 +4）';
+  } else if (comp.id === 'mira') {
+    state.campBuff = 'sharpened_blades';
+    state.caravan.hull = clamp(state.caravan.hull + 6, 0, state.caravan.maxHull);
+    counselLine = '“车轴暗榫我顺手又加固了一遍，顺便替你们磨亮了兵器锋口！”';
+    counselTone = '炉火笃定';
+    bonusReceipt = '车体耐久 +6，并获得【锋锐擦刃】（下场战斗首击伤害 +4）';
+  } else if (comp.id === 'kael') {
+    state.campBuff = 'watchful_eyes';
+    counselLine = '“半里外的风声我都听过了，明天往前探路时看我手势，别踩进暗桩。”';
+    counselTone = '低声预警';
+    bonusReceipt = '获得战术整备【哨戒预警】（下次探索搜刮检定 +2）';
+  } else {
+    state.campBuff = 'blessed_wards';
+    state.playerStats.hp = clamp(state.playerStats.hp + 4, 0, state.playerStats.maxHp);
+    for (const c of getAliveCompanions(state)) {
+      c.hp = clamp(c.hp + 4, 0, c.maxHp);
+    }
+    counselLine =
+      comp.id === 'vespera'
+        ? '“别用那种眼神看我，只是替诸位换了一遍干净绷带与止痛药粉——记账上的。”'
+        : '“愿微光照看这支残破的车队……先把旧伤重新包扎妥当吧。”';
+    counselTone = comp.id === 'vespera' ? '克制务实' : '温柔祈祝';
+    bonusReceipt = '全员即时清创包扎（HP +4）';
+  }
+
+  const receipts = [
+    `篝火夜谈 · 与【${comp.name}】点验战备（信任 +5、压力 -6）`,
+    bonusReceipt,
+  ];
+  checkSecretUnlocks(state, receipts);
+  pushChronicle(state, {
+    kind: 'speech',
+    speakerId: comp.id,
+    speakerName: comp.name,
+    speakerPortrait: comp.portrait,
+    tone: counselTone,
+    text: counselLine.replace(/^“|”$/g, ''),
+  });
+  pushChronicle(state, { kind: 'camp_drift', text: receipts.join(' · ') });
+  state.pendingEvents = [...state.pendingEvents, ...receipts].slice(-5);
+  return state;
+}
+
+export function craftSilverBoltsDeterministic(prev: GameState): GameState {
+  if (prev.sceneMode === 'crisis' || prev.activeDilemma) return prev;
+  const mira = prev.companions.find(
+    (c) => c.id === 'mira' && c.recruited && c.alive && !c.departed && c.assignment !== 'forage'
+  );
+  const kael = prev.companions.find(
+    (c) => c.id === 'kael' && c.recruited && c.alive && !c.departed && c.assignment !== 'forage'
+  );
+  const scrap = prev.inventory.find((i) => i.id === 'iron_scrap');
+  if (!mira || !kael || !scrap || scrap.qty < 1 || kael.ammo >= kael.maxAmmo) return prev;
+
+  const state: GameState = structuredClone(prev);
+  const sItem = state.inventory.find((i) => i.id === 'iron_scrap')!;
+  const sKael = state.companions.find((c) => c.id === 'kael')!;
+  const sMira = state.companions.find((c) => c.id === 'mira')!;
+  sItem.qty -= 1;
+  sKael.ammo = clamp(sKael.ammo + 4, 0, sKael.maxAmmo);
+  sMira.trust = clamp(sMira.trust + 3, 0, 100);
+  sKael.trust = clamp(sKael.trust + 2, 0, 100);
+  const msg = `羁绊锻造【炉火与银羽】：消耗粗炼铁锭 ×1，米拉随车替凯尔打磨镀银弩矢 +4（当前 ${sKael.ammo}/${sKael.maxAmmo}）`;
+  state.pendingEvents = [...state.pendingEvents, msg].slice(-5);
+  pushChronicle(state, { kind: 'system_receipt', text: msg });
+  return state;
+}
+
 export function recruitCompanionDeterministic(prev: GameState, companionId: string): GameState {
   if (!getNode(prev.nodeId).hasMarket) return prev;
   if (getAliveCompanions(prev).length >= 4) return prev;
@@ -1758,6 +2026,10 @@ export function buildWorldSnapshot(state: GameState) {
     playerOrigin: state.originTitle,
     playerStats: state.playerStats,
     caravan: state.caravan,
+    equippedRelics: state.equippedRelics.map(
+      (id) => RELIC_CATALOG.find((r) => r.id === id)?.name || id
+    ),
+    activeBondSynergies: getActiveBondSynergies(state, 'combat').map((s) => s.name),
     factions: state.factions,
     inventory: state.inventory.map((i) => ({ id: i.id, name: i.name, qty: i.qty, desc: i.desc })),
     presentCompanions: present.map((c) => ({

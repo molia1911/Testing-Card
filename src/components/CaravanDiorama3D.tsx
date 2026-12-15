@@ -1,3 +1,4 @@
+// [ARCHIVED] Three.js 3D Caravan Diorama — preserved intact for future reference; active UI uses CaravanDiorama25D.tsx.
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';

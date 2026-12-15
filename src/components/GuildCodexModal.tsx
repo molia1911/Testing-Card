@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
 import { ENEMY_TEMPLATES, FACTION_META, WORLD_NODES } from '../engine/world';
 import { FactionId, GameState } from '../engine/types';
-import { CompanionPortrait, EnemyArtPlate } from './GameVisuals';
+import { CompanionPortrait, EnemyArtPlate, StatGaugeBar } from './GameVisuals';
 import { BrassCornerFiligree, EngravedDivider, FactionSigilSvg } from './OrnamentFrames';
 import { BookOpen, Compass, Lock, MapPin, Shield, Skull, Users, X } from 'lucide-react';
+
+const IDEAL_TAG_LABEL: Record<'order' | 'pragmatic' | 'outcast' | 'craft', string> = {
+  order: '秩序誓言',
+  pragmatic: '实用黑脉',
+  outcast: '荒野游侠',
+  craft: '工匠炉火',
+};
 
 type CodexTab = 'atlas' | 'companions' | 'bestiary';
 
@@ -125,6 +132,7 @@ export function GuildCodexModal({
                           src={n.backdrop}
                           alt={n.name}
                           referrerPolicy="no-referrer"
+                          decoding="async"
                           className="w-full h-full object-cover object-center"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#161318] via-transparent to-black/25" />
@@ -196,10 +204,10 @@ export function GuildCodexModal({
                         <CompanionPortrait
                           src={c.portrait}
                           name={c.name}
-                          className="w-16 h-16"
+                          className="w-20 h-20"
                           grayscale={deadOrGone || !c.recruited}
                         />
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-display text-base font-bold text-[#f4ecda] truncate">
                               {c.name}
@@ -222,11 +230,27 @@ export function GuildCodexModal({
                                 : `待招募 (${c.recruitCost ?? 60}G)`}
                             </span>
                           </div>
-                          <div className="text-xs text-[#b8ae9c] mt-0.5">
-                            {c.title} · {c.factionTag}
+                          <div className="text-xs text-[#b8ae9c]">
+                            {c.title} · {c.factionTag} · {IDEAL_TAG_LABEL[c.idealTag]}
                           </div>
-                          <div className="text-[11px] font-data text-[#8e8475] mt-1">
-                            {c.role} · 信任 {c.trust}/100 · 生命 {c.hp}/{c.maxHp}
+                          <div className="text-[11px] text-[#8e8475]">{c.role} · 日薪 {c.dailyWage}G</div>
+                          <div className="grid grid-cols-2 gap-2 pt-0.5">
+                            <StatGaugeBar
+                              label="体魄"
+                              value={c.hp}
+                              max={c.maxHp}
+                              segments={4}
+                              tone={c.hp <= c.maxHp * 0.35 ? 'crimson' : 'emerald'}
+                              compact
+                            />
+                            <StatGaugeBar
+                              label="信任"
+                              value={c.trust}
+                              max={100}
+                              segments={4}
+                              tone="azure"
+                              compact
+                            />
                           </div>
                         </div>
                       </div>

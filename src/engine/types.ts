@@ -204,6 +204,37 @@ export type PerkId =
   | 'field_triage'
   | 'silver_forging';
 
+export type RelicId =
+  | 'bronze_astrolabe'
+  | 'saint_censer'
+  | 'dwarf_anvil_core'
+  | 'nightcrow_lantern';
+
+export interface RelicDefinition {
+  id: RelicId;
+  name: string;
+  subtitle: string;
+  effectSummary: string;
+  originHint: string;
+}
+
+export type BondSynergyId =
+  | 'shield_and_alchemist'
+  | 'forge_and_silver'
+  | 'vigil_and_spade';
+
+export interface BondSynergyDefinition {
+  id: BondSynergyId;
+  name: string;
+  companionIds: [string, string];
+  minTrust: number;
+  combatLabel: string;
+  passiveDesc: string;
+  comboDesc: string;
+}
+
+export type CampBuffType = 'none' | 'sharpened_blades' | 'watchful_eyes' | 'blessed_wards';
+
 export type SkirmishActionType =
   | 'strike'
   | 'shield_wall'
@@ -216,6 +247,9 @@ export type SkirmishActionType =
   | 'fire_oil'
   | 'smoke_powder'
   | 'scroll_fireball'
+  | 'combo_shield_alchemist'
+  | 'combo_forge_silver'
+  | 'combo_vigil_spade'
   | 'retreat';
 
 export interface GameState {
@@ -232,6 +266,10 @@ export interface GameState {
   worldTension: number;
   renownPoints: number;
   unlockedPerks: PerkId[];
+  unlockedRelics: RelicId[];
+  equippedRelics: RelicId[];
+  campBuff: CampBuffType;
+  lastCampOrderDay: number;
   discoveredBestiary: string[];
   killsCount: number;
   playerName: string;

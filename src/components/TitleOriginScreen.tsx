@@ -1,11 +1,17 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { createInitialCompanions, ORIGIN_PRESETS, STAGE_BACKDROPS } from '../engine/world';
 import { OriginPreset, StatKey } from '../engine/types';
-import { CompanionPortrait } from './GameVisuals';
+import { AttributePipSeal, CompanionPortrait, StatGaugeBar } from './GameVisuals';
 import { StageAtmosphereCanvas } from './StageAtmosphereCanvas';
 import { BrassCornerFiligree, EngravedDivider, OriginCrestSvg } from './OrnamentFrames';
-import { CaravanDioramaModal } from './CaravanDiorama3D';
-import { Box, Compass, RotateCcw, Shield, Sparkles } from 'lucide-react';
+import { Compass, FileArchive, Layers, RotateCcw, Shield, Sparkles } from 'lucide-react';
+
+const CaravanDiorama25DModal = lazy(() =>
+  import('./CaravanDiorama25D').then((m) => ({ default: m.CaravanDiorama25DModal }))
+);
+const CardExportModal = lazy(() =>
+  import('./CardExportModal').then((m) => ({ default: m.CardExportModal }))
+);
 
 interface TitleOriginScreenProps {
   hasSavedRun: boolean;
@@ -23,7 +29,8 @@ export function TitleOriginScreen({
   const [selectedOrigin, setSelectedOrigin] = useState<OriginPreset['id']>('liquidator');
   const [playerName, setPlayerName] = useState('格雷文');
   const [bonusStat, setBonusStat] = useState<StatKey>('guile');
-  const [show3dPreview, setShow3dPreview] = useState(false);
+  const [showCaravanPreview, setShowCaravanPreview] = useState(false);
+  const [showCardExport, setShowCardExport] = useState(false);
 
   const activePreset = ORIGIN_PRESETS.find((o) => o.id === selectedOrigin) || ORIGIN_PRESETS[0];
 
@@ -35,24 +42,36 @@ export function TitleOriginScreen({
           src={STAGE_BACKDROPS.camp}
           alt="灰轮行会营地"
           referrerPolicy="no-referrer"
+          decoding="async"
+          fetchPriority="high"
           className="w-full h-full object-cover object-center opacity-75 animate-stage-drift"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0d0c0e] via-[#0d0c0e]/60 to-[#0d0c0e]/30" />
-        <StageAtmosphereCanvas sceneMode="camp" weather="冷雾" />
+        <StageAtmosphereCanvas sceneMode="camp" weather="冷雾" paused={showCaravanPreview} />
 
         <div className="absolute inset-0 max-w-6xl mx-auto px-6 pb-8 pt-6 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-4">
             <span className="text-xs text-[#c89b54] tracking-widest">
               碎疆走廊 · 移动地下行会 · 叙事与沙盘原型
             </span>
-            <button
-              type="button"
-              onClick={() => setShow3dPreview(true)}
-              className="py-1.5 px-3.5 rounded-md bg-[#141218]/90 border border-[#5e4b30] hover:border-[#c89b54] text-xs text-[#f4ecda] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-            >
-              <Box className="w-3.5 h-3.5 text-[#c89b54]" />
-              <span>检视 3D 车队概念沙盘</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowCardExport(true)}
+                className="py-1.5 px-3 rounded-md bg-[#141218]/90 border border-[#5e4b30] hover:border-[#c89b54] text-xs text-[#e6c27a] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileArchive className="w-3.5 h-3.5" />
+                <span>世界书 / .dshcard</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCaravanPreview(true)}
+                className="py-1.5 px-3.5 rounded-md bg-[#141218]/90 border border-[#5e4b30] hover:border-[#c89b54] text-xs text-[#f4ecda] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              >
+                <Layers className="w-3.5 h-3.5 text-[#c89b54]" />
+                <span>检视 2.5D 车队绘卷</span>
+              </button>
+            </div>
           </div>
 
           <div>
@@ -107,11 +126,13 @@ export function TitleOriginScreen({
                     </div>
                     <p className="mt-3 text-xs text-[#b8ae9c] leading-relaxed">{origin.desc}</p>
                   </div>
-                  <div className="mt-4 pt-3 border-t border-[#262128] space-y-1 text-xs font-data text-[#d8ceb8]">
-                    <div>
-                      武力 {origin.stats.might} · 机巧 {origin.stats.guile} · 学识 {origin.stats.lore}
+                  <div className="mt-4 pt-3 border-t border-[#262128] space-y-1.5 text-xs">
+                    <div className="grid grid-cols-1 gap-1">
+                      <AttributePipSeal label="武力" value={origin.stats.might} />
+                      <AttributePipSeal label="机巧" value={origin.stats.guile} />
+                      <AttributePipSeal label="学识" value={origin.stats.lore} />
                     </div>
-                    <div className="text-[#9e9484]">
+                    <div className="pt-1 font-data text-[11px] text-[#9e9484]">
                       金币 {origin.startGold} · 口粮 {origin.startRations} · 车体 {origin.startHull}
                     </div>
                   </div>
@@ -128,20 +149,29 @@ export function TitleOriginScreen({
           <EngravedDivider label="首发随行成员群像" />
 
           {/* Companion Showcase Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             {PREVIEW_COMPANIONS.map((c) => (
               <div
                 key={c.id}
-                className="p-3 rounded-lg bg-[#131116] border border-[#28232b] flex flex-col gap-2"
+                className="p-3 rounded-lg bg-[#131116] border border-[#28232b] flex flex-col justify-between gap-2.5"
               >
                 <div className="flex items-center gap-2.5">
-                  <CompanionPortrait src={c.portrait} name={c.name} className="w-11 h-11" />
+                  <CompanionPortrait src={c.portrait} name={c.name} className="w-12 h-12" />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-[#f4ecda] truncate">{c.name}</div>
                     <div className="text-[11px] text-[#c89b54] truncate">{c.title}</div>
+                    <div className="text-[10px] text-[#8e8475] truncate">{c.factionTag}</div>
                   </div>
                 </div>
-                <div className="text-[11px] text-[#968c7d] leading-snug">{c.role}</div>
+                <div className="text-[11px] text-[#a59b8b] leading-snug">{c.role}</div>
+                <StatGaugeBar
+                  label="初始生命"
+                  value={c.hp}
+                  max={c.maxHp}
+                  segments={4}
+                  tone="emerald"
+                  compact
+                />
               </div>
             ))}
           </div>
@@ -221,18 +251,39 @@ export function TitleOriginScreen({
         </div>
       </div>
 
-      {show3dPreview && (
-        <CaravanDioramaModal
-          hull={activePreset.startHull}
-          maxHull={100}
-          wagonsLevel={1}
-          forgeLevel={1}
-          infirmaryLevel={1}
-          hour={20}
-          weather="冷雾"
-          nodeName="苔石古堡暗桩（概念沙盘）"
-          onClose={() => setShow3dPreview(false)}
-        />
+      {showCaravanPreview && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[#08070a]/90 flex items-center justify-center text-xs font-data text-[#c89b54]">
+              正在展开 2.5D 车队绘卷……
+            </div>
+          }
+        >
+          <CaravanDiorama25DModal
+            hull={activePreset.startHull}
+            maxHull={100}
+            wagonsLevel={1}
+            forgeLevel={1}
+            infirmaryLevel={1}
+            hour={20}
+            weather="冷雾"
+            nodeName="苔石古堡暗桩（车队绘卷）"
+            nodeBackdrop={STAGE_BACKDROPS.camp}
+            onClose={() => setShowCaravanPreview(false)}
+          />
+        </Suspense>
+      )}
+
+      {showCardExport && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[#08070a]/90 flex items-center justify-center text-xs font-data text-[#c89b54]">
+              正在编排世界书与角色卡工坊……
+            </div>
+          }
+        >
+          <CardExportModal state={null} onClose={() => setShowCardExport(false)} />
+        </Suspense>
       )}
     </div>
   );

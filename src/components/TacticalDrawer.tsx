@@ -4,8 +4,15 @@ import {
   FactionId,
   GameState,
   PerkId,
+  RelicId,
 } from '../engine/types';
-import { ENEMY_TEMPLATES, FACTION_META, PERK_CATALOG, WORLD_NODES } from '../engine/world';
+import {
+  ENEMY_TEMPLATES,
+  FACTION_META,
+  PERK_CATALOG,
+  RELIC_CATALOG,
+  WORLD_NODES,
+} from '../engine/world';
 import {
   getAliveCompanions,
   getItemBuyPrice,
@@ -16,8 +23,14 @@ import {
   getTravelHours,
 } from '../engine/reducer';
 import { AtlasMap } from './AtlasMap';
-import { CompanionPortrait, EnemyArtPlate } from './GameVisuals';
-import { CaravanCompact3DCard } from './CaravanDiorama3D';
+import {
+  AttributePipSeal,
+  CompanionPortrait,
+  EnemyArtPlate,
+  ItemArtPlate,
+  StatGaugeBar,
+} from './GameVisuals';
+import { CaravanCompact25DCard, WagonFocus } from './CaravanDiorama25D';
 import { BrassCornerFiligree, FactionSigilSvg } from './OrnamentFrames';
 import {
   Award,
@@ -49,6 +62,7 @@ interface TacticalDrawerProps {
   onRefreshRumors: () => void;
   onUpgradeFacility: (facility: 'wagonsLevel' | 'forgeLevel' | 'infirmaryLevel') => void;
   onUnlockPerk: (perkId: PerkId) => void;
+  onToggleRelic: (relicId: RelicId) => void;
   onRecruitCompanion: (companionId: string) => void;
   onAssignCompanion: (companionId: string, assignment: AssignmentType) => void;
   onFocusCompanion: (companionName: string) => void;
@@ -56,9 +70,8 @@ interface TacticalDrawerProps {
   onAcceptContract: (contractId: string) => void;
   onSendRaven: (companionId: string, text: string) => void;
   onInspectCompanion?: (companionId: string) => void;
-  onOpen3dDiorama?: () => void;
+  onOpenCaravanShowcase?: (focus?: WagonFocus) => void;
   onOpenWarTable?: (nodeId?: string) => void;
-  pause3dPreview?: boolean;
 }
 
 const ASSIGNMENTS: Array<{ id: AssignmentType; label: string }> = [
@@ -68,6 +81,13 @@ const ASSIGNMENTS: Array<{ id: AssignmentType; label: string }> = [
   { id: 'forge', label: '修车' },
   { id: 'rest', label: '养伤' },
 ];
+
+const IDEAL_LABELS: Record<'order' | 'pragmatic' | 'outcast' | 'craft', string> = {
+  order: '秩序誓言',
+  pragmatic: '实用黑脉',
+  outcast: '荒野游侠',
+  craft: '工匠炉火',
+};
 
 export function TacticalDrawer({
   state,
@@ -79,6 +99,7 @@ export function TacticalDrawer({
   onRefreshRumors,
   onUpgradeFacility,
   onUnlockPerk,
+  onToggleRelic,
   onRecruitCompanion,
   onAssignCompanion,
   onFocusCompanion,
@@ -86,9 +107,8 @@ export function TacticalDrawer({
   onAcceptContract,
   onSendRaven,
   onInspectCompanion,
-  onOpen3dDiorama,
+  onOpenCaravanShowcase,
   onOpenWarTable,
-  pause3dPreview = false,
 }: TacticalDrawerProps) {
   const [healTargetId, setHealTargetId] = useState<string>('self');
   const [ravenTargetId, setRavenTargetId] = useState<string>('kael');
@@ -107,6 +127,18 @@ export function TacticalDrawer({
   const presentIds = new Set(getPresentCompanions(state).map((c) => c.id));
   const dailyRationsNeed = alive.length + 1;
   const dailyWageNeed = alive.reduce((sum, c) => sum + c.dailyWage, 0);
+  const rationRunwayDays = Math.floor(state.caravan.rations / Math.max(1, dailyRationsNeed));
+  const wageRunwayDays = dailyWageNeed > 0 ? Math.floor(state.caravan.gold / dailyWageNeed) : 99;
+  const moraleTier =
+    state.caravan.morale >= 75
+      ? '高昂'
+      : state.caravan.morale >= 45
+      ? '稳妥'
+      : state.caravan.morale >= 25
+      ? '动摇'
+      : '溃散';
+  const tensionTier =
+    state.worldTension >= 70 ? '血潮迫近' : state.worldTension >= 35 ? '躁动' : '潜流';
 
   const tabs: Array<{ id: DrawerTab; label: string; icon: typeof Compass }> = [
     { id: 'caravan', label: '车队', icon: Wrench },
@@ -125,8 +157,8 @@ export function TacticalDrawer({
   const bossNodeIds = activeContracts.filter((c) => c.spawnsBossId).map((c) => c.targetNodeId);
 
   return (
-    <aside className="flex flex-col h-full bg-[#121014] border-l border-[#2a252c]">
-      <div className="grid grid-cols-4 gap-1 p-2 border-b border-[#2a252c] bg-[#0f0d11]">
+    <aside className="flex flex-col h-full bg-[#18151e] border-l border-[#3a323e]">
+      <div className="grid grid-cols-4 gap-1 p-2 border-b border-[#342c38] bg-[#141118]">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -137,8 +169,8 @@ export function TacticalDrawer({
               onClick={() => onTabChange(tab.id)}
               className={`py-2 px-2 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-[#241f26] text-[#f4ecda] border border-[#c89b54]/50'
-                  : 'text-[#9a9080] hover:text-[#e6dec8] border border-transparent'
+                  ? 'bg-[#2a2430] text-[#f8f1e0] border border-[#d8aa60]/60'
+                  : 'text-[#afa492] hover:text-[#f0e7d5] border border-transparent'
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -151,7 +183,7 @@ export function TacticalDrawer({
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
         {activeTab === 'caravan' && (
           <>
-            <CaravanCompact3DCard
+            <CaravanCompact25DCard
               hull={state.caravan.hull}
               maxHull={state.caravan.maxHull}
               wagonsLevel={state.caravan.wagonsLevel}
@@ -161,8 +193,7 @@ export function TacticalDrawer({
               weather={state.weather}
               nodeName={currentNode.name}
               nodeBackdrop={currentNode.backdrop}
-              paused={pause3dPreview}
-              onExpand={onOpen3dDiorama}
+              onExpand={onOpenCaravanShowcase}
             />
 
             <div className="space-y-3">
@@ -173,47 +204,103 @@ export function TacticalDrawer({
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <div className="p-3 rounded-md bg-[#18151b] border border-[#2a252c]">
-                  <div className="text-[#968c7d]">第纳尔钱袋</div>
-                  <div className="mt-1 font-data text-base font-semibold text-[#e6c27a]">
+                <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e]">
+                  <div className="flex items-center justify-between text-[#afa492]">
+                    <span>第纳尔钱袋</span>
+                    <span className="font-data text-[10px] text-[#e0b86b]">
+                      可支薪 {wageRunwayDays >= 99 ? '充裕' : `${wageRunwayDays} 日`}
+                    </span>
+                  </div>
+                  <div className="mt-1 font-data text-base font-semibold text-[#f0cb7f]">
                     {state.caravan.gold}
                   </div>
                 </div>
-                <div className="p-3 rounded-md bg-[#18151b] border border-[#2a252c]">
-                  <div className="text-[#968c7d]">口粮 · 燃料</div>
-                  <div className="mt-1 font-data text-base font-semibold text-[#e6dec8]">
-                    {state.caravan.rations} · {state.caravan.fuel}
+                <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e]">
+                  <div className="flex items-center justify-between text-[#afa492]">
+                    <span>口粮 · 燃料</span>
+                    <span
+                      className={`font-data text-[10px] ${
+                        rationRunwayDays <= 1 ? 'text-[#e07670]' : 'text-[#89c996]'
+                      }`}
+                    >
+                      续航 {rationRunwayDays} 日
+                    </span>
+                  </div>
+                  <div className="mt-1 font-data text-base font-semibold text-[#f4ecda] flex items-center gap-2">
+                    <span>{state.caravan.rations}</span>
+                    <span className="text-[#82796c]">·</span>
+                    <span>{state.caravan.fuel}</span>
                   </div>
                 </div>
-                <div className="p-3 rounded-md bg-[#18151b] border border-[#2a252c]">
-                  <div className="flex justify-between text-[#968c7d]">
-                    <span>队伍士气</span>
-                    <span className="font-data text-[#e6dec8]">{state.caravan.morale}/100</span>
-                  </div>
-                  <div className="mt-2 h-1.5 rounded-full bg-[#27222a] overflow-hidden">
-                    <div
-                      className="h-full bg-[#6f9a78] origin-left transition-transform duration-200"
-                      style={{
-                        transform: `scaleX(${Math.max(0, Math.min(1, state.caravan.morale / 100))})`,
-                      }}
-                    />
-                  </div>
+                <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e]">
+                  <StatGaugeBar
+                    label="队伍士气"
+                    value={state.caravan.morale}
+                    max={100}
+                    segments={4}
+                    tone={state.caravan.morale < 30 ? 'crimson' : 'emerald'}
+                    statusText={moraleTier}
+                    compact
+                  />
                 </div>
-                <div className="p-3 rounded-md bg-[#18151b] border border-[#2a252c]">
-                  <div className="flex justify-between text-[#968c7d]">
-                    <span>灰月动荡度</span>
-                    <span className="font-data text-[#e07670]">{state.worldTension}/100</span>
-                  </div>
-                  <div className="mt-2 h-1.5 rounded-full bg-[#27222a] overflow-hidden">
-                    <div
-                      className="h-full bg-[#cf5c57] origin-left transition-transform duration-200"
-                      style={{
-                        transform: `scaleX(${Math.max(0, Math.min(1, state.worldTension / 100))})`,
-                      }}
-                    />
-                  </div>
+                <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e]">
+                  <StatGaugeBar
+                    label="灰月动荡"
+                    value={state.worldTension}
+                    max={100}
+                    segments={5}
+                    tone={state.worldTension >= 65 ? 'crimson' : 'brass'}
+                    statusText={tensionTier}
+                    compact
+                  />
                 </div>
               </div>
+
+              {/* Captain Stat Showcase */}
+              <div className="p-3 rounded-md bg-[#1f1a24] border border-[#3e3443] space-y-2.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-[#e6dec8]">
+                    队长 {state.playerName} · {state.originTitle}
+                  </span>
+                  <span className="font-data text-[#c89b54]">
+                    {state.unlockedPerks.length} 专精
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <StatGaugeBar
+                    label="生命状态"
+                    value={state.playerStats.hp}
+                    max={state.playerStats.maxHp}
+                    segments={4}
+                    tone={state.playerStats.hp <= state.playerStats.maxHp * 0.35 ? 'crimson' : 'emerald'}
+                    statusText={
+                      state.playerStats.hp <= state.playerStats.maxHp * 0.35 ? '危急' : '稳健'
+                    }
+                    compact
+                  />
+                  <StatGaugeBar
+                    label="精神压力"
+                    value={state.playerStats.stress}
+                    max={100}
+                    segments={4}
+                    tone={state.playerStats.stress >= 70 ? 'crimson' : 'brass'}
+                    statusText={
+                      state.playerStats.stress >= 75
+                        ? '濒溃'
+                        : state.playerStats.stress >= 45
+                        ? '紧绷'
+                        : '清醒'
+                    }
+                    compact
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <AttributePipSeal label="武力" value={state.playerStats.might} />
+                  <AttributePipSeal label="机巧" value={state.playerStats.guile} />
+                  <AttributePipSeal label="学识" value={state.playerStats.lore} />
+                </div>
+              </div>
+
               {state.chapterVictoryClaimed && (
                 <div className="p-2.5 rounded-md bg-[#1e1a12] border border-[#785e32] text-[11px] text-[#e6c27a]">
                   已斩断灰月血潮核心威胁 · 讨伐战绩 {state.killsCount} 场（无尽沙盒继续中）
@@ -222,32 +309,35 @@ export function TacticalDrawer({
             </div>
 
             {/* Caravan Facilities */}
-            <div className="space-y-2.5 pt-2 border-t border-[#262128]">
-              <div className="text-xs font-semibold text-[#d7ccb8]">移动据点设施（0 Token 改装）</div>
+            <div className="space-y-2.5 pt-2 border-t border-[#322b36]">
+              <div className="text-xs font-semibold text-[#e6dec8]">移动据点设施（0 Token 改装）</div>
 
-              <div className="p-3 rounded-md bg-[#18151b] border border-[#2a252c] flex items-center justify-between gap-3">
+              <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e] flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-semibold text-[#f0e7d5]">
+                  <div className="text-xs font-semibold text-[#f5eddb]">
                     重型厢车 · Lv.{state.caravan.wagonsLevel}/3
                   </div>
-                  <div className="text-[11px] text-[#968c7d]">提升车体上限 +20</div>
+                  <div className="text-[11px] text-[#afa492]">提升车体上限 +20</div>
                 </div>
                 <button
                   type="button"
                   disabled={state.caravan.wagonsLevel >= 3 || state.caravan.gold < 75}
                   onClick={() => onUpgradeFacility('wagonsLevel')}
-                  className="py-1.5 px-3 rounded border border-[#3a333c] bg-[#211d24] hover:border-[#c89b54] disabled:opacity-40 text-xs font-data text-[#e6dec8] cursor-pointer whitespace-nowrap shrink-0"
+                  className="py-1.5 px-3 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-xs font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {state.caravan.wagonsLevel >= 3 ? '已满级' : '升级 75G'}
                 </button>
               </div>
 
-              <div className="p-3 rounded-md bg-[#18151b] border border-[#2a252c] flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-xs font-semibold text-[#f0e7d5]">
-                    随车铁匠炉 · Lv.{state.caravan.forgeLevel}/2
+              <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ItemArtPlate itemId="iron_scrap" name="粗炼铁锭" size="sm" category="trade" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#f5eddb]">
+                      随车铁匠炉 · Lv.{state.caravan.forgeLevel}/2
+                    </div>
+                    <div className="text-[11px] text-[#afa492]">每日修车恢复量提升（需铁锭×1）</div>
                   </div>
-                  <div className="text-[11px] text-[#968c7d]">每日修车恢复量提升（需铁锭×1）</div>
                 </div>
                 <button
                   type="button"
@@ -257,55 +347,114 @@ export function TacticalDrawer({
                     (state.inventory.find((i) => i.id === 'iron_scrap')?.qty ?? 0) < 1
                   }
                   onClick={() => onUpgradeFacility('forgeLevel')}
-                  className="py-1.5 px-3 rounded border border-[#3a333c] bg-[#211d24] hover:border-[#c89b54] disabled:opacity-40 text-xs font-data text-[#e6dec8] cursor-pointer whitespace-nowrap shrink-0"
+                  className="py-1.5 px-3 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-xs font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {state.caravan.forgeLevel >= 2 ? '已满级' : '升级 60G'}
                 </button>
               </div>
 
-              <div className="p-3 rounded-md bg-[#18151b] border border-[#2a252c] flex items-center justify-between gap-3">
+              <div className="p-3 rounded-md bg-[#211c26] border border-[#3a313e] flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-semibold text-[#f0e7d5]">
+                  <div className="text-xs font-semibold text-[#f5eddb]">
                     医疗篷车 · Lv.{state.caravan.infirmaryLevel}/2
                   </div>
-                  <div className="text-[11px] text-[#968c7d]">提高养伤同伴的过夜回血</div>
+                  <div className="text-[11px] text-[#afa492]">提高养伤同伴的过夜回血</div>
                 </div>
                 <button
                   type="button"
                   disabled={state.caravan.infirmaryLevel >= 2 || state.caravan.gold < 60}
                   onClick={() => onUpgradeFacility('infirmaryLevel')}
-                  className="py-1.5 px-3 rounded border border-[#3a333c] bg-[#211d24] hover:border-[#c89b54] disabled:opacity-40 text-xs font-data text-[#e6dec8] cursor-pointer whitespace-nowrap shrink-0"
+                  className="py-1.5 px-3 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-xs font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {state.caravan.infirmaryLevel >= 2 ? '已满级' : '升级 60G'}
                 </button>
               </div>
             </div>
 
-            {/* Perks */}
-            <div className="space-y-2.5 pt-2 border-t border-[#262128]">
+            {/* Caravan Relic Shrine */}
+            <div className="space-y-2.5 pt-2 border-t border-[#322b36]">
               <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 font-semibold text-[#d7ccb8]">
-                  <Award className="w-3.5 h-3.5 text-[#c89b54]" />
+                <span className="font-semibold text-[#e6dec8]">车厢遗物匣（最多激活 2 件）</span>
+                <span className="font-data text-[#e0b86b]">
+                  已激活 {state.equippedRelics.length}/2 · 收录 {state.unlockedRelics.length}/
+                  {RELIC_CATALOG.length}
+                </span>
+              </div>
+              {RELIC_CATALOG.map((relic) => {
+                const unlocked = state.unlockedRelics.includes(relic.id);
+                const equipped = state.equippedRelics.includes(relic.id);
+                const blocked = state.sceneMode === 'crisis' || Boolean(state.activeDilemma);
+                return (
+                  <div
+                    key={relic.id}
+                    className={`p-3 rounded-md border flex items-start justify-between gap-3 ${
+                      equipped
+                        ? 'bg-[#28211b] border-[#d8aa60]'
+                        : unlocked
+                        ? 'bg-[#211c26] border-[#3d3442]'
+                        : 'bg-[#1a171f] border-[#2e2833] opacity-75'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#f5eddb]">
+                        <span>{relic.name}</span>
+                        {equipped && (
+                          <span className="font-data text-[10px] text-[#89c996]">· 已镶嵌</span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-[#cbbd9f]">{relic.subtitle}</div>
+                      <p className="mt-1 text-[11px] text-[#cfc5b0] leading-relaxed">
+                        {unlocked ? relic.effectSummary : `线索：${relic.originHint}`}
+                      </p>
+                    </div>
+                    {unlocked ? (
+                      <button
+                        type="button"
+                        disabled={blocked}
+                        onClick={() => onToggleRelic(relic.id)}
+                        className={`py-1.5 px-2.5 rounded border text-[11px] font-data cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 ${
+                          equipped
+                            ? 'border-[#d8aa60] bg-[#c89b54]/20 text-[#f8e7c2]'
+                            : 'border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] text-[#f0e7d5]'
+                        }`}
+                      >
+                        {equipped ? '卸下' : '镶嵌'}
+                      </button>
+                    ) : (
+                      <span className="py-1 px-2 rounded border border-[#342d38] bg-[#16131a] text-[10px] font-data text-[#968c7d] whitespace-nowrap shrink-0">
+                        未发掘
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Perks */}
+            <div className="space-y-2.5 pt-2 border-t border-[#322b36]">
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 font-semibold text-[#e6dec8]">
+                  <Award className="w-3.5 h-3.5 text-[#e0b86b]" />
                   <span>行会历练专精</span>
                 </span>
-                <span className="font-data text-[#e6c27a]">历练点 {state.renownPoints}</span>
+                <span className="font-data text-[#f0cb7f]">历练点 {state.renownPoints}</span>
               </div>
               {PERK_CATALOG.map((pk) => {
                 const unlocked = state.unlockedPerks.includes(pk.id);
                 return (
                   <div
                     key={pk.id}
-                    className="p-3 rounded-md bg-[#18151b] border border-[#2a252c] flex items-start justify-between gap-3"
+                    className="p-3 rounded-md bg-[#211c26] border border-[#3a313e] flex items-start justify-between gap-3"
                   >
                     <div>
-                      <div className="text-xs font-semibold text-[#f0e7d5]">{pk.name}</div>
-                      <p className="mt-0.5 text-[11px] text-[#968c7d] leading-relaxed">{pk.desc}</p>
+                      <div className="text-xs font-semibold text-[#f5eddb]">{pk.name}</div>
+                      <p className="mt-0.5 text-[11px] text-[#afa492] leading-relaxed">{pk.desc}</p>
                     </div>
                     <button
                       type="button"
                       disabled={unlocked || state.renownPoints < pk.cost}
                       onClick={() => onUnlockPerk(pk.id)}
-                      className="py-1.5 px-2.5 rounded border border-[#3a333c] bg-[#211d24] hover:border-[#c89b54] disabled:opacity-40 text-[11px] font-data text-[#e6dec8] cursor-pointer whitespace-nowrap shrink-0"
+                      className="py-1.5 px-2.5 rounded border border-[#4b4050] bg-[#2a2430] hover:border-[#d8aa60] disabled:opacity-40 text-[11px] font-data text-[#f4ecda] cursor-pointer whitespace-nowrap shrink-0"
                     >
                       {unlocked ? '已掌握' : `${pk.cost} 点解锁`}
                     </button>
@@ -387,17 +536,29 @@ export function TacticalDrawer({
                 return (
                   <div
                     key={item.id}
-                    className="p-3 rounded-md bg-[#18151b] border border-[#2a252c] flex items-start justify-between gap-3"
+                    className={`p-3 rounded-md border flex items-start justify-between gap-3 ${
+                      item.qty > 0
+                        ? 'bg-[#18151b] border-[#2d2730]'
+                        : 'bg-[#131116] border-[#221e25] opacity-65'
+                    }`}
                   >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#f0e7d5]">
-                        {item.name}
-                        <span className="ml-2 font-data text-[#c89b54]">×{item.qty}</span>
-                        {item.contraband && (
-                          <span className="ml-2 text-[11px] text-[#cf6863]">· 违禁品</span>
-                        )}
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <ItemArtPlate
+                        itemId={item.id}
+                        name={item.name}
+                        size="md"
+                        category={item.category}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#f0e7d5]">
+                          {item.name}
+                          <span className="ml-2 font-data text-[#c89b54]">×{item.qty}</span>
+                          {item.contraband && (
+                            <span className="ml-2 text-[11px] text-[#cf6863]">· 违禁品</span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[11px] text-[#968c7d] leading-relaxed">{item.desc}</p>
                       </div>
-                      <p className="mt-1 text-[11px] text-[#968c7d] leading-relaxed">{item.desc}</p>
                     </div>
                     <div className="flex flex-col gap-1.5 shrink-0">
                       {canUse && (
@@ -443,19 +604,25 @@ export function TacticalDrawer({
                       type="button"
                       disabled={state.caravan.gold < 18}
                       onClick={() => onBuySupply('rations')}
-                      className="py-2 px-3 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-xs text-left cursor-pointer"
+                      className="p-2 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-xs text-left cursor-pointer flex items-center gap-2"
                     >
-                      <div className="text-[#f0e7d5]">购买口粮 ×4</div>
-                      <div className="font-data text-[#e6c27a]">18 第纳尔</div>
+                      <ItemArtPlate itemId="rations" name="口粮" size="sm" category="supply" />
+                      <div className="min-w-0">
+                        <div className="text-[#f0e7d5] truncate">口粮 ×4</div>
+                        <div className="font-data text-[#e6c27a]">18 第纳尔</div>
+                      </div>
                     </button>
                     <button
                       type="button"
                       disabled={state.caravan.gold < 16}
                       onClick={() => onBuySupply('fuel')}
-                      className="py-2 px-3 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-xs text-left cursor-pointer"
+                      className="p-2 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-xs text-left cursor-pointer flex items-center gap-2"
                     >
-                      <div className="text-[#f0e7d5]">燃料与草料 ×3</div>
-                      <div className="font-data text-[#e6c27a]">16 第纳尔</div>
+                      <ItemArtPlate itemId="fuel" name="燃料与草料" size="sm" category="supply" />
+                      <div className="min-w-0">
+                        <div className="text-[#f0e7d5] truncate">燃料草料 ×3</div>
+                        <div className="font-data text-[#e6c27a]">16 第纳尔</div>
+                      </div>
                     </button>
                     {[
                       'torch',
@@ -480,10 +647,18 @@ export function TacticalDrawer({
                           type="button"
                           disabled={state.caravan.gold < buyPrice}
                           onClick={() => onBuySupply(id)}
-                          className="py-2 px-3 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-xs text-left cursor-pointer"
+                          className="p-2 rounded border border-[#363038] bg-[#18151b] hover:border-[#c89b54] disabled:opacity-40 text-xs text-left cursor-pointer flex items-center gap-2"
                         >
-                          <div className="text-[#f0e7d5] truncate">{item.name}</div>
-                          <div className="font-data text-[#e6c27a]">{buyPrice} 第纳尔</div>
+                          <ItemArtPlate
+                            itemId={item.id}
+                            name={item.name}
+                            size="sm"
+                            category={item.category}
+                          />
+                          <div className="min-w-0">
+                            <div className="text-[#f0e7d5] truncate">{item.name}</div>
+                            <div className="font-data text-[#e6c27a]">{buyPrice} 第纳尔</div>
+                          </div>
                         </button>
                       );
                     })}
@@ -525,7 +700,7 @@ export function TacticalDrawer({
                         <CompanionPortrait
                           src={c.portrait}
                           name={c.name}
-                          className="w-12 h-12"
+                          className="w-14 h-14"
                           grayscale={deadOrGone}
                         />
                         <div className="min-w-0 flex-1">
@@ -543,8 +718,11 @@ export function TacticalDrawer({
                                 : '不在现场'}
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#9b9181] mt-0.5">
-                            {c.title} · {c.role} · 薪水 {c.dailyWage}G/日
+                          <div className="text-[11px] text-[#b8ae9c] mt-0.5 truncate">
+                            {c.title} · {c.factionTag} · {IDEAL_LABELS[c.idealTag]}
+                          </div>
+                          <div className="text-[11px] text-[#8d8374] mt-0.5 truncate">
+                            {c.role} · 日薪 {c.dailyWage}G
                           </div>
                           {deadOrGone && c.deathNote && (
                             <div className="mt-1.5 text-xs text-[#cf6863]">{c.deathNote}</div>
@@ -554,26 +732,35 @@ export function TacticalDrawer({
 
                       {!deadOrGone && (
                         <>
-                          <div className="grid grid-cols-3 gap-2 text-[11px] font-data">
-                            <div className="p-2 rounded bg-[#110f13]">
-                              <div className="text-[#8d8374]">生命</div>
-                              <div className="text-[#e6dec8] mt-0.5">
-                                {c.hp}/{c.maxHp}
-                              </div>
-                            </div>
-                            <div className="p-2 rounded bg-[#110f13]">
-                              <div className="text-[#8d8374]">压力</div>
-                              <div
-                                className={`mt-0.5 ${
-                                  c.stress >= 70 ? 'text-[#cf6863]' : 'text-[#e6dec8]'
-                                }`}
-                              >
-                                {c.stress}/100
-                              </div>
-                            </div>
-                            <div className="p-2 rounded bg-[#110f13]">
-                              <div className="text-[#8d8374]">信任</div>
-                              <div className="text-[#c89b54] mt-0.5">{c.trust}/100</div>
+                          <div className="p-2.5 rounded-md bg-[#110f14] border border-[#241f28] space-y-2">
+                            <StatGaugeBar
+                              label="生命"
+                              value={c.hp}
+                              max={c.maxHp}
+                              segments={4}
+                              tone={c.hp <= c.maxHp * 0.35 ? 'crimson' : 'emerald'}
+                              statusText={c.hp <= c.maxHp * 0.35 ? '重伤' : '稳健'}
+                              compact
+                            />
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <StatGaugeBar
+                                label="压力"
+                                value={c.stress}
+                                max={100}
+                                segments={4}
+                                tone={c.stress >= 70 ? 'crimson' : 'brass'}
+                                statusText={c.stress >= 75 ? '紧绷' : '安定'}
+                                compact
+                              />
+                              <StatGaugeBar
+                                label="信任"
+                                value={c.trust}
+                                max={100}
+                                segments={4}
+                                tone="azure"
+                                statusText={c.trust >= 70 ? '死忠' : c.trust >= 45 ? '可靠' : '戒备'}
+                                compact
+                              />
                             </div>
                           </div>
 

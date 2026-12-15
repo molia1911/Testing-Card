@@ -1,22 +1,27 @@
-import { ChangeEvent, useEffect, useRef, useState } from 'react';
+import { ChangeEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AssignmentType,
   GameState,
   OriginPreset,
   PerkId,
+  RelicId,
   StatKey,
 } from './engine/types';
+import { RELIC_CATALOG } from './engine/world';
 import {
   acceptContractDeterministic,
   AiTurnPayload,
   applyAiTurnOutcome,
   buildWorldSnapshot,
   buySupplyDeterministic,
+  craftSilverBoltsDeterministic,
   createInitialState,
+  getActiveBondSynergies,
   getAliveCompanions,
   getNode,
   getPresentCompanions,
   getTravelHours,
+  performCampCounselDeterministic,
   performCampFeastDeterministic,
   performDeterministicExplore,
   performSkirmishAction,
@@ -28,36 +33,59 @@ import {
   sendRavenDeterministic,
   setCompanionAssignmentDeterministic,
   shortRestDeterministic,
+  toggleEquipRelicDeterministic,
   travelToNode,
   unlockPerkDeterministic,
   upgradeFacilityDeterministic,
   useItemDeterministic,
 } from './engine/reducer';
 import { TitleOriginScreen } from './components/TitleOriginScreen';
-import { DrawerTab, TacticalDrawer } from './components/TacticalDrawer';
-import { CompanionPortrait, DieFaceSvg, EnemyArtPlate } from './components/GameVisuals';
+import { LeftPartyRail } from './components/LeftPartyRail';
+import type { DrawerTab } from './components/TacticalDrawer';
+import type { WagonFocus } from './components/CaravanDiorama25D';
+import { CompanionPortrait, EnemyArtPlate, ItemArtPlate, StatGaugeBar } from './components/GameVisuals';
+import { ChronicleStream } from './components/ChronicleStream';
 import { StageAtmosphereCanvas } from './components/StageAtmosphereCanvas';
-import { CompanionDossierModal } from './components/CompanionDossierModal';
-import { CaravanDioramaModal } from './components/CaravanDiorama3D';
-import { WarTableMapModal } from './components/AtlasMap';
-import { GuildCodexModal } from './components/GuildCodexModal';
 import { BrassCornerFiligree } from './components/OrnamentFrames';
+
+const TacticalDrawer = lazy(() =>
+  import('./components/TacticalDrawer').then((m) => ({ default: m.TacticalDrawer }))
+);
+const CompanionDossierModal = lazy(() =>
+  import('./components/CompanionDossierModal').then((m) => ({
+    default: m.CompanionDossierModal,
+  }))
+);
+const CaravanDiorama25DModal = lazy(() =>
+  import('./components/CaravanDiorama25D').then((m) => ({
+    default: m.CaravanDiorama25DModal,
+  }))
+);
+const WarTableMapModal = lazy(() =>
+  import('./components/AtlasMap').then((m) => ({ default: m.WarTableMapModal }))
+);
+const GuildCodexModal = lazy(() =>
+  import('./components/GuildCodexModal').then((m) => ({ default: m.GuildCodexModal }))
+);
+const CardExportModal = lazy(() =>
+  import('./components/CardExportModal').then((m) => ({ default: m.CardExportModal }))
+);
 import { playTone, SfxKind } from './utils/sfx';
 import {
   ArrowDown,
   BookOpen,
-  Box,
   Coffee,
   Compass,
   Download,
+  FileArchive,
   Flame,
   Hammer,
   HeartHandshake,
+  Layers,
   Map as MapIcon,
   PanelRight,
   RotateCcw,
   Scale,
-  Scroll,
   Send,
   Shield,
   ShieldAlert,
@@ -80,13 +108,6 @@ const SCENE_MODE_LABEL: Record<GameState['sceneMode'], string> = {
   crisis: '遭遇危机',
 };
 
-const OUTCOME_LABEL: Record<string, string> = {
-  CRITICAL: '大成功',
-  SUCCESS: '成功',
-  COSTLY: '代价成功',
-  FAILURE: '失手',
-};
-
 function hydrateSavedState(raw: string | null): GameState | null {
   if (!raw) return null;
   try {
@@ -103,6 +124,18 @@ function hydrateSavedState(raw: string | null): GameState | null {
           return c;
         })
       : [];
+    const starterRelic: RelicId =
+      parsed.originId === 'quartermaster'
+        ? 'dwarf_anvil_core'
+        : parsed.originId === 'apostate'
+        ? 'saint_censer'
+        : 'nightcrow_lantern';
+    const unlockedRelics: RelicId[] = Array.isArray(parsed.unlockedRelics)
+      ? parsed.unlockedRelics
+      : [starterRelic];
+    const equippedRelics: RelicId[] = Array.isArray(parsed.equippedRelics)
+      ? parsed.equippedRelics
+      : [starterRelic];
     return {
       ...(parsed as GameState),
       companions,
@@ -112,6 +145,10 @@ function hydrateSavedState(raw: string | null): GameState | null {
       lastCampActionDay: typeof parsed.lastCampActionDay === 'number' ? parsed.lastCampActionDay : 0,
       lastMarketRefreshDay:
         typeof parsed.lastMarketRefreshDay === 'number' ? parsed.lastMarketRefreshDay : 0,
+      unlockedRelics,
+      equippedRelics,
+      campBuff: parsed.campBuff ?? 'none',
+      lastCampOrderDay: typeof parsed.lastCampOrderDay === 'number' ? parsed.lastCampOrderDay : 0,
     };
   } catch {
     return null;
@@ -152,9 +189,10 @@ export default function App() {
   const [hoverHint, setHoverHint] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [show3dModal, setShow3dModal] = useState(false);
+  const [dioramaFocus, setDioramaFocus] = useState<WagonFocus | null>(null);
   const [warTableNodeId, setWarTableNodeId] = useState<string | null>(null);
   const [showCodexModal, setShowCodexModal] = useState(false);
+  const [showCardExport, setShowCardExport] = useState(false);
   const [travelTransition, setTravelTransition] = useState<{
     fromName: string;
     toName: string;
@@ -358,6 +396,24 @@ export default function App() {
     }
   };
 
+  const visibleChronicle = useMemo(() => {
+    if (!state) return [];
+    return state.chronicle.filter((entry) => {
+      if (chronicleFilter === 'story') {
+        return entry.kind === 'narration' || entry.kind === 'player' || entry.kind === 'speech';
+      }
+      if (chronicleFilter === 'ledger') {
+        return (
+          entry.kind === 'dice_check' ||
+          entry.kind === 'system_receipt' ||
+          entry.kind === 'camp_drift' ||
+          entry.kind === 'rejection'
+        );
+      }
+      return true;
+    });
+  }, [state?.chronicle, chronicleFilter]);
+
   if (!state) {
     return (
       <TitleOriginScreen
@@ -381,40 +437,43 @@ export default function App() {
   const baronPresent = presentCompanions.find((c) => c.id === 'baron');
   const anyCasterPresent = presentCompanions.find((c) => c.maxSpellSlots > 0);
   const readyCaster = presentCompanions.find((c) => c.spellSlots > 0);
-
-  const visibleChronicle = state.chronicle.filter((entry) => {
-    if (chronicleFilter === 'story') {
-      return entry.kind === 'narration' || entry.kind === 'player' || entry.kind === 'speech';
-    }
-    if (chronicleFilter === 'ledger') {
-      return (
-        entry.kind === 'dice_check' ||
-        entry.kind === 'system_receipt' ||
-        entry.kind === 'camp_drift' ||
-        entry.kind === 'rejection'
-      );
-    }
-    return true;
-  });
+  const vesperaReady = presentCompanions.find((c) => c.id === 'vespera' && c.spellSlots > 0);
+  const combatSynergies = getActiveBondSynergies(state, 'combat');
+  const hasShieldAlchemist =
+    combatSynergies.some((s) => s.id === 'shield_and_alchemist') && Boolean(vesperaReady);
+  const hasForgeSilver =
+    combatSynergies.some((s) => s.id === 'forge_and_silver') && Boolean(kaelPresent);
+  const hasVigilSpade = combatSynergies.some((s) => s.id === 'vigil_and_spade');
+  const equippedRelicNames = state.equippedRelics
+    .map((id) => RELIC_CATALOG.find((r) => r.id === id)?.name)
+    .filter(Boolean);
 
   const inspectedCompanion = inspectedCompanionId
     ? state.companions.find((c) => c.id === inspectedCompanionId && c.recruited) ?? null
     : null;
   const presentIdSet = new Set(presentCompanions.map((c) => c.id));
+  const stageOverlayActive = Boolean(
+    dioramaFocus ||
+      warTableNodeId ||
+      showCodexModal ||
+      showCardExport ||
+      inspectedCompanion ||
+      travelTransition
+  );
 
   const timeTintClass =
     state.hour >= 5 && state.hour < 8
-      ? 'bg-[#452b15]/25'
+      ? 'bg-[#452b15]/14'
       : state.hour >= 8 && state.hour < 17
-      ? 'bg-[#171920]/15'
+      ? 'bg-[#171920]/6'
       : state.hour >= 17 && state.hour < 20
-      ? 'bg-[#3d1c16]/30'
-      : 'bg-[#080a14]/50';
+      ? 'bg-[#3d1c16]/16'
+      : 'bg-[#0a0c16]/22';
 
   return (
-    <div className="h-screen w-full bg-[#0d0c0e] text-[#e6dec8] flex flex-col overflow-hidden">
+    <div className="h-screen w-full bg-[#131117] text-[#efe7d6] flex flex-col overflow-hidden">
       {/* Top Bar Contract: 3 clean zones */}
-      <header className="h-14 px-4 md:px-6 border-b border-[#2a252c] bg-[#110f13] flex items-center justify-between gap-4 md:gap-8 shrink-0">
+      <header className="h-14 px-4 md:px-6 border-b border-[#38313c] bg-[#17141d] flex items-center justify-between gap-4 md:gap-8 shrink-0">
         <div className="flex items-center gap-3 shrink-0">
           <span className="font-display text-base md:text-lg font-bold text-[#f4ecda] tracking-wide whitespace-nowrap">
             灰轮行会
@@ -500,6 +559,18 @@ export default function App() {
           </button>
           <button
             type="button"
+            onClick={() => {
+              playTone('click', sfxEnabled);
+              setShowCardExport(true);
+            }}
+            title="世界书、人物卡与 .dshcard 导出工坊"
+            className="flex items-center gap-1.5 py-1.5 px-3 rounded-md border border-[#5a472e] bg-[#1b1713] hover:border-[#c89b54] text-xs text-[#e6c27a] cursor-pointer whitespace-nowrap"
+          >
+            <FileArchive className="w-3.5 h-3.5" />
+            <span>导出卡包</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setMobileDrawerOpen((v) => !v)}
             className="lg:hidden flex items-center gap-1.5 py-1.5 px-3 rounded-md border border-[#c89b54]/50 bg-[#1c181f] text-xs text-[#f4ecda] cursor-pointer whitespace-nowrap"
           >
@@ -510,53 +581,95 @@ export default function App() {
       </header>
 
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
-        <main className="flex-1 min-w-0 flex flex-col bg-[#0d0c0e] bg-parchment-grain">
+        {/* Desktop Left Vertical Party Column */}
+        <LeftPartyRail
+          state={state}
+          onInspectCompanion={(cid) => {
+            playTone('click', sfxEnabled);
+            setInspectedCompanionId(cid);
+          }}
+          onFocusCompanion={handleFocusCompanion}
+          onCampCounsel={(cid) => {
+            playTone('heal', sfxEnabled);
+            setState((prev) => (prev ? performCampCounselDeterministic(prev, cid) : prev));
+          }}
+          onCraftBolts={() => {
+            playTone('coin', sfxEnabled);
+            setState((prev) => (prev ? craftSilverBoltsDeterministic(prev) : prev));
+          }}
+          onOpenCaravanTab={() => {
+            playTone('click', sfxEnabled);
+            setActiveTab('caravan');
+          }}
+        />
+
+        <main className="flex-1 min-w-0 flex flex-col bg-[#131117] bg-parchment-grain">
           {/* Stage Visual Backdrop & Presence Strip */}
-          <div className="relative h-40 md:h-48 border-b border-[#2e282d] overflow-hidden shrink-0 vignette-stage">
+          <div className="relative h-44 md:h-52 border-b border-[#3a323b] overflow-hidden shrink-0 vignette-stage">
             <img
               src={node.backdrop}
               alt={node.name}
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover object-center opacity-70 animate-stage-drift"
+              decoding="async"
+              fetchPriority="high"
+              className="w-full h-full object-cover object-center opacity-95 brightness-[1.08] contrast-[1.04] animate-stage-drift"
             />
             <div className={`absolute inset-0 transition-colors duration-700 ${timeTintClass}`} />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0d0c0e] via-[#0d0c0e]/55 to-[#0d0c0e]/25" />
-            <StageAtmosphereCanvas sceneMode={state.sceneMode} weather={state.weather} />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#131117] via-[#131117]/32 to-transparent" />
+            <StageAtmosphereCanvas
+              sceneMode={state.sceneMode}
+              weather={state.weather}
+              paused={stageOverlayActive}
+            />
 
             <div className="absolute inset-0 p-4 md:px-6 flex flex-col justify-between">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 text-[#e6dec8]">
-                  <span className="font-display text-base md:text-lg font-bold text-[#f6eedb]">
+                <div className="flex items-center gap-2 px-2.5 py-1 rounded bg-[#141118]/75 border border-[#3f3742]/70 text-[#f2ead8]">
+                  <span className="font-display text-base md:text-lg font-bold text-[#faf3e2]">
                     {node.name}
                   </span>
-                  <span aria-hidden="true" className="text-[#7c7365]">
+                  <span aria-hidden="true" className="text-[#8e8475]">
                     ·
                   </span>
                   <span
                     className={
                       state.sceneMode === 'crisis'
-                        ? 'text-[#e07670] font-semibold'
-                        : 'text-[#c89b54]'
+                        ? 'text-[#f0837d] font-semibold'
+                        : 'text-[#e6be72]'
                     }
                   >
                     {SCENE_MODE_LABEL[state.sceneMode]}
                   </span>
-                  <span aria-hidden="true" className="text-[#7c7365]">
+                  <span aria-hidden="true" className="text-[#8e8475]">
                     ·
                   </span>
-                  <span className="font-data text-[#b8ae9c]">威胁 {state.threatLevel}%</span>
+                  <span className="font-data text-[#d4cab7]">威胁 {state.threatLevel}%</span>
                 </div>
 
-                <div className="font-data text-[#d8ceb8]">
+                <div className="font-data text-[#efe6d2] px-2.5 py-1 rounded bg-[#141118]/75 border border-[#3f3742]/70">
                   {state.playerName} · HP {state.playerStats.hp}/{state.playerStats.maxHp} · 压力{' '}
                   {state.playerStats.stress}/100
                 </div>
               </div>
 
               <div className="flex items-end justify-between gap-4">
-                <div className="flex items-center gap-2.5 overflow-x-auto pb-0.5">
+                <div className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded bg-[#141118]/78 border border-[#3d3540]/80 text-[11px] text-[#e6dec8]">
+                  <span className="text-[#e0b86b]">{node.subtitle}</span>
+                  {equippedRelicNames.length > 0 && (
+                    <>
+                      <span className="text-[#7c7365]" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="font-data text-[#cfc5b0]">
+                        遗物：{equippedRelicNames.join(' / ')}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex lg:hidden items-center gap-2.5 overflow-x-auto pb-0.5">
                   {presentCompanions.length === 0 ? (
-                    <span className="text-xs text-[#9e9484]">
+                    <span className="text-xs text-[#b8ae9c]">
                       当前孤身一人（其余同伴留守或外派）
                     </span>
                   ) : (
@@ -568,14 +681,14 @@ export default function App() {
                           playTone('click', sfxEnabled);
                           setInspectedCompanionId(c.id);
                         }}
-                        className="flex items-center gap-2 pr-3 pl-1 py-1 rounded-md bg-[#121014]/85 border border-[#322c35] hover:border-[#c89b54] transition-colors cursor-pointer shrink-0"
+                        className="flex items-center gap-2 pr-3 pl-1 py-1 rounded-md bg-[#18141d]/90 border border-[#3e3642] hover:border-[#d8aa60] transition-colors cursor-pointer shrink-0"
                       >
                         <CompanionPortrait src={c.portrait} name={c.name} className="w-8 h-8" />
                         <div className="text-left">
                           <div className="text-[11px] font-medium text-[#f4ecda] leading-tight whitespace-nowrap">
                             {c.name}
                           </div>
-                          <div className="text-[10px] font-data text-[#b8ae9c] leading-tight whitespace-nowrap">
+                          <div className="text-[10px] font-data text-[#cfc5b0] leading-tight whitespace-nowrap">
                             HP {c.hp} · 压 {c.stress}
                             {c.maxSpellSlots > 0 ? ` · 术 ${c.spellSlots}` : ''}
                             {c.maxAmmo > 0 ? ` · 矢 ${c.ammo}` : ''}
@@ -587,7 +700,7 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="hidden xl:inline text-[11px] font-data text-[#9b9181] whitespace-nowrap mr-1">
+                  <span className="lg:hidden text-[11px] font-data text-[#cfc5b0] whitespace-nowrap mr-1">
                     存活同伴 {aliveCompanions.length}/4
                   </span>
                   <button
@@ -596,9 +709,9 @@ export default function App() {
                       playTone('click', sfxEnabled);
                       setWarTableNodeId(state.nodeId);
                     }}
-                    className="py-1 px-2.5 rounded-md bg-[#121014]/90 border border-[#3c3438] hover:border-[#c89b54] text-[11px] text-[#e6dec8] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                    className="py-1 px-2.5 rounded-md bg-[#19151f]/90 border border-[#4c424b] hover:border-[#d8aa60] text-[11px] text-[#f4ecda] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                   >
-                    <MapIcon className="w-3.5 h-3.5 text-[#c89b54]" />
+                    <MapIcon className="w-3.5 h-3.5 text-[#e0b86b]" />
                     <span>大舆图</span>
                   </button>
                   <button
@@ -607,21 +720,21 @@ export default function App() {
                       playTone('click', sfxEnabled);
                       setShowCodexModal(true);
                     }}
-                    className="py-1 px-2.5 rounded-md bg-[#121014]/90 border border-[#3c3438] hover:border-[#c89b54] text-[11px] text-[#e6dec8] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                    className="py-1 px-2.5 rounded-md bg-[#19151f]/90 border border-[#4c424b] hover:border-[#d8aa60] text-[11px] text-[#f4ecda] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                   >
-                    <BookOpen className="w-3.5 h-3.5 text-[#c89b54]" />
+                    <BookOpen className="w-3.5 h-3.5 text-[#e0b86b]" />
                     <span>见闻录</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       playTone('click', sfxEnabled);
-                      setShow3dModal(true);
+                      setDioramaFocus('overview');
                     }}
-                    className="py-1 px-2.5 rounded-md bg-[#121014]/90 border border-[#4d3f2b] hover:border-[#c89b54] text-[11px] text-[#e6c27a] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                    className="py-1 px-2.5 rounded-md bg-[#1e1915]/90 border border-[#614e34] hover:border-[#e6c27a] text-[11px] text-[#f0cb7f] flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                   >
-                    <Box className="w-3.5 h-3.5" />
-                    <span>3D 沙盘</span>
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>车队绘卷</span>
                   </button>
                 </div>
               </div>
@@ -674,36 +787,34 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-                <div className="sm:w-44 shrink-0">
-                  <div className="flex justify-between text-[11px] font-data text-[#f3cbc8]">
-                    <span>敌方生命</span>
-                    <span>
-                      {state.activeEncounter.hp}/{state.activeEncounter.maxHp}
-                    </span>
-                  </div>
-                  <div className="mt-1 h-2 rounded-full bg-[#361c1f] overflow-hidden">
-                    <div
-                      className="h-full bg-[#cf5c57] origin-left transition-transform duration-200"
-                      style={{
-                        transform: `scaleX(${Math.max(
-                          0,
-                          Math.min(1, state.activeEncounter.hp / state.activeEncounter.maxHp)
-                        )})`,
-                      }}
-                    />
-                  </div>
+                <div className="sm:w-48 shrink-0">
+                  <StatGaugeBar
+                    label="敌方战力生命"
+                    value={state.activeEncounter.hp}
+                    max={state.activeEncounter.maxHp}
+                    segments={5}
+                    tone="crimson"
+                    statusText={
+                      state.activeEncounter.hp <= state.activeEncounter.maxHp * 0.35
+                        ? '垂死'
+                        : state.activeEncounter.suppressed
+                        ? '受压'
+                        : '凶悍'
+                    }
+                    compact
+                  />
                 </div>
               </div>
             </div>
           )}
 
           {/* Chronicle Filter Sub-bar */}
-          <div className="px-4 md:px-8 py-2 border-b border-[#1c191f] bg-[#0f0e11] flex items-center justify-between shrink-0">
+          <div className="px-4 md:px-8 py-2 border-b border-[#312a36] bg-[#17141d] flex items-center justify-between shrink-0">
             <div className="max-w-3xl w-full mx-auto flex items-center justify-between gap-3">
-              <span className="text-[11px] text-[#8d8374]">
+              <span className="text-[11px] text-[#afa492]">
                 行会编年史 · 共 {state.chronicle.length} 条记录
               </span>
-              <div className="flex items-center gap-1 p-0.5 rounded-md bg-[#161419] border border-[#262129]">
+              <div className="flex items-center gap-1 p-0.5 rounded-md bg-[#1f1b25] border border-[#38303e]">
                 {[
                   { id: 'all' as const, label: '全部' },
                   { id: 'story' as const, label: '叙事对话' },
@@ -715,8 +826,8 @@ export default function App() {
                     onClick={() => setChronicleFilter(f.id)}
                     className={`px-2.5 py-1 rounded text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
                       chronicleFilter === f.id
-                        ? 'bg-[#26212a] text-[#f4ecda]'
-                        : 'text-[#8e8475] hover:text-[#dcd2bd]'
+                        ? 'bg-[#2e2836] text-[#faf3e2]'
+                        : 'text-[#afa492] hover:text-[#efe7d6]'
                     }`}
                   >
                     {f.label}
@@ -734,146 +845,7 @@ export default function App() {
               className="h-full overflow-y-auto px-4 md:px-8 py-5"
             >
               <div className="max-w-3xl mx-auto space-y-4">
-                {visibleChronicle.map((entry, idx) => {
-                  const isRecent = idx >= visibleChronicle.length - 3;
-
-                  if (entry.kind === 'player') {
-                    return (
-                      <div key={entry.id} className="flex justify-end animate-chronicle-enter">
-                        <div className="max-w-[85%] px-4 py-2.5 rounded-lg bg-[#241d17] border border-[#5c4529] text-sm text-[#f4ecda] leading-relaxed">
-                          {entry.text}
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (entry.kind === 'speech') {
-                    return (
-                      <div
-                        key={entry.id}
-                        className="flex items-start gap-3 p-3.5 rounded-lg bg-[#161419] border border-[#2b262e] animate-chronicle-enter"
-                      >
-                        {entry.speakerPortrait && (
-                          <CompanionPortrait
-                            src={entry.speakerPortrait}
-                            name={entry.speakerName || '同伴'}
-                            className="w-10 h-10"
-                          />
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-xs text-[#c89b54] font-medium">
-                            {entry.speakerName}
-                            {entry.tone ? (
-                              <span className="text-[#887e70] font-normal ml-2">· {entry.tone}</span>
-                            ) : null}
-                          </div>
-                          <p className="mt-1 text-sm text-[#ece3d0] leading-relaxed">{entry.text}</p>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (entry.kind === 'dice_check' && entry.roll) {
-                    const r = entry.roll;
-                    const success = r.outcome === 'CRITICAL' || r.outcome === 'SUCCESS';
-                    return (
-                      <div
-                        key={entry.id}
-                        className={`relative p-3.5 rounded-lg bg-[#151318] border space-y-2 animate-chronicle-enter ${
-                          r.outcome === 'CRITICAL' ? 'border-[#8f6f3b]' : 'border-[#4a3c29]'
-                        }`}
-                      >
-                        {r.outcome === 'CRITICAL' && <BrassCornerFiligree />}
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="flex items-center gap-2">
-                            <DieFaceSvg
-                              value={r.dice[0]}
-                              accent={r.outcome === 'CRITICAL'}
-                              animate={isRecent}
-                            />
-                            <DieFaceSvg
-                              value={r.dice[1]}
-                              accent={r.outcome === 'CRITICAL'}
-                              animate={isRecent}
-                            />
-                            {r.droppedDie !== undefined && (
-                              <DieFaceSvg value={r.droppedDie} dimmed animate={isRecent} />
-                            )}
-                            <div className="text-xs font-data text-[#c89b54] font-semibold ml-1">
-                              {r.statLabel}检定
-                              {r.advantageState === 'advantage'
-                                ? '（优势 3取高2）'
-                                : r.advantageState === 'disadvantage'
-                                ? '（劣势 3取低2）'
-                                : ''}
-                              {' · '}
-                              {r.dice[0]}+{r.dice[1]}
-                              {r.modifier >= 0 ? `+${r.modifier}` : r.modifier} = {r.total} vs DC{' '}
-                              {r.dc}
-                            </div>
-                          </div>
-                          <span
-                            className={`text-xs font-data font-semibold ${
-                              success ? 'text-[#7db388]' : 'text-[#cf6863]'
-                            }`}
-                          >
-                            {OUTCOME_LABEL[r.outcome]}
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#cfc5b0] leading-relaxed">{entry.text}</p>
-                      </div>
-                    );
-                  }
-
-                  if (entry.kind === 'rejection') {
-                    return (
-                      <div
-                        key={entry.id}
-                        className="p-3 rounded-lg bg-[#211316] border border-[#6b3438] text-xs text-[#eab8b5] flex items-start gap-2 animate-chronicle-enter"
-                      >
-                        <ShieldAlert className="w-4 h-4 text-[#cf6863] shrink-0 mt-0.5" />
-                        <span>{entry.text}</span>
-                      </div>
-                    );
-                  }
-
-                  if (entry.kind === 'camp_drift') {
-                    return (
-                      <div
-                        key={entry.id}
-                        className="p-3 rounded-lg bg-[#15141a] border border-[#33303d] text-xs text-[#c7bdd2] leading-relaxed animate-chronicle-enter"
-                      >
-                        {entry.text}
-                      </div>
-                    );
-                  }
-
-                  if (entry.kind === 'system_receipt') {
-                    return (
-                      <div
-                        key={entry.id}
-                        className="py-1.5 px-3 text-xs font-data text-[#9f9585] border-y border-[#221e24] animate-chronicle-enter"
-                      >
-                        {entry.text}
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <p
-                      key={entry.id}
-                      className="text-sm md:text-[15px] text-[#e6dec8] leading-7 font-chronicle animate-chronicle-enter"
-                    >
-                      {entry.text}
-                    </p>
-                  );
-                })}
-
-                {isSending && (
-                  <div className="text-xs font-data text-[#c89b54] py-2 animate-chronicle-enter">
-                    裁判检定与叙事导演正在推演本轮……
-                  </div>
-                )}
+                <ChronicleStream entries={visibleChronicle} isSending={isSending} />
 
                 <div ref={chronicleEndRef} />
               </div>
@@ -893,17 +865,17 @@ export default function App() {
 
           {/* Dilemma Arbitration Overlay Card OR Normal Command Dock */}
           {state.activeDilemma ? (
-            <div className="relative border-t border-[#c89b54]/60 bg-[#171419] px-4 md:px-6 py-4 shrink-0">
+            <div className="relative border-t border-[#d8aa60]/60 bg-[#1d1923] px-4 md:px-6 py-4 shrink-0">
               <BrassCornerFiligree />
               <div className="max-w-3xl mx-auto space-y-3">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-1.5 font-semibold text-[#e6c27a]">
+                  <span className="flex items-center gap-1.5 font-semibold text-[#f0cb7f]">
                     <Scale className="w-4 h-4" />
                     <span>{state.activeDilemma.title}</span>
                   </span>
-                  <span className="text-[#9e9484]">{state.activeDilemma.tag}</span>
+                  <span className="text-[#b5aa98]">{state.activeDilemma.tag}</span>
                 </div>
-                <p className="text-sm text-[#ece3d0] leading-relaxed">
+                <p className="text-sm text-[#f4ecda] leading-relaxed">
                   {state.activeDilemma.prompt}
                 </p>
                 <div className="grid grid-cols-1 gap-2">
@@ -915,10 +887,10 @@ export default function App() {
                         playTone('dice', sfxEnabled);
                         setState((prev) => (prev ? resolveDilemmaChoice(prev, ch.id) : prev));
                       }}
-                      className="p-3 rounded-md border border-[#3d353c] bg-[#110f13] hover:border-[#c89b54] text-left cursor-pointer transition-colors"
+                      className="p-3 rounded-md border border-[#4a404c] bg-[#16131b] hover:border-[#d8aa60] text-left cursor-pointer transition-colors"
                     >
-                      <div className="text-xs font-semibold text-[#f4ecda]">{ch.label}</div>
-                      <div className="mt-0.5 text-[11px] font-data text-[#a59b8b]">
+                      <div className="text-xs font-semibold text-[#f8f1e0]">{ch.label}</div>
+                      <div className="mt-0.5 text-[11px] font-data text-[#b5aa98]">
                         {ch.consequenceHint}
                       </div>
                     </button>
@@ -927,7 +899,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="border-t border-[#2a252c] bg-[#110f13] px-4 md:px-6 py-3.5 space-y-3 shrink-0">
+            <div className="border-t border-[#38313c] bg-[#17141d] px-4 md:px-6 py-3.5 space-y-3 shrink-0">
               {apiError && (
                 <div className="max-w-3xl mx-auto p-2.5 rounded-md bg-[#231416] border border-[#6e3539] text-xs text-[#f0b9b6]">
                   {apiError}
@@ -1129,6 +1101,90 @@ export default function App() {
                       </>
                     )}
 
+                    {hasShieldAlchemist && (
+                      <button
+                        type="button"
+                        onMouseEnter={() =>
+                          setHoverHint(
+                            '合击·盾护淬火：消耗维斯佩拉 1 法术位，造成 16+学识 高额伤害并同时护阵+压制+士气 +4'
+                          )
+                        }
+                        onFocus={() =>
+                          setHoverHint(
+                            '合击·盾护淬火：消耗维斯佩拉 1 法术位，造成 16+学识 高额伤害并同时护阵+压制+士气 +4'
+                          )
+                        }
+                        onMouseLeave={() => setHoverHint(null)}
+                        onBlur={() => setHoverHint(null)}
+                        onClick={() => {
+                          playTone('spell', sfxEnabled);
+                          setState((prev) =>
+                            prev ? performSkirmishAction(prev, 'combo_shield_alchemist') : prev
+                          );
+                        }}
+                        className="py-1.5 px-3 rounded-md border border-[#b88b46] bg-[#2a2016] hover:border-[#f0cb7f] text-xs text-[#f9e8c3] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-[#f0cb7f]" />
+                        <span>合击·盾护淬火</span>
+                      </button>
+                    )}
+
+                    {hasForgeSilver && (
+                      <button
+                        type="button"
+                        onMouseEnter={() =>
+                          setHoverHint(
+                            '合击·破甲穿心矢：消耗 1 枚弩矢，米拉震开甲胄配合凯尔穿透点射造成 18+武力 伤害并压制'
+                          )
+                        }
+                        onFocus={() =>
+                          setHoverHint(
+                            '合击·破甲穿心矢：消耗 1 枚弩矢，米拉震开甲胄配合凯尔穿透点射造成 18+武力 伤害并压制'
+                          )
+                        }
+                        onMouseLeave={() => setHoverHint(null)}
+                        onBlur={() => setHoverHint(null)}
+                        onClick={() => {
+                          playTone('sword', sfxEnabled);
+                          setState((prev) =>
+                            prev ? performSkirmishAction(prev, 'combo_forge_silver') : prev
+                          );
+                        }}
+                        className="py-1.5 px-3 rounded-md border border-[#5f8d68] bg-[#19281d] hover:border-[#89c996] text-xs text-[#def2e1] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        <Target className="w-3.5 h-3.5 text-[#89c996]" />
+                        <span>合击·破甲穿心矢</span>
+                      </button>
+                    )}
+
+                    {hasVigilSpade && (
+                      <button
+                        type="button"
+                        onMouseEnter={() =>
+                          setHoverHint(
+                            '合击·安魂净葬（0消耗）：瑟拉与巴隆夹击敌阵，同时在场全员回血 +6、压力 -5'
+                          )
+                        }
+                        onFocus={() =>
+                          setHoverHint(
+                            '合击·安魂净葬（0消耗）：瑟拉与巴隆夹击敌阵，同时在场全员回血 +6、压力 -5'
+                          )
+                        }
+                        onMouseLeave={() => setHoverHint(null)}
+                        onBlur={() => setHoverHint(null)}
+                        onClick={() => {
+                          playTone('heal', sfxEnabled);
+                          setState((prev) =>
+                            prev ? performSkirmishAction(prev, 'combo_vigil_spade') : prev
+                          );
+                        }}
+                        className="py-1.5 px-3 rounded-md border border-[#617b96] bg-[#18222d] hover:border-[#9dc3e6] text-xs text-[#dceafa] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        <HeartHandshake className="w-3.5 h-3.5 text-[#9dc3e6]" />
+                        <span>合击·安魂净葬</span>
+                      </button>
+                    )}
+
                     {scrollQty > 0 && (
                       <button
                         type="button"
@@ -1146,9 +1202,9 @@ export default function App() {
                             prev ? performSkirmishAction(prev, 'scroll_fireball') : prev
                           );
                         }}
-                        className="py-1.5 px-3 rounded-md border border-[#9e532b] bg-[#2e180e] hover:border-[#e88b54] text-xs text-[#fce0c7] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                        className="py-1.5 px-2.5 rounded-md border border-[#9e532b] bg-[#2e180e] hover:border-[#e88b54] text-xs text-[#fce0c7] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
-                        <Scroll className="w-3.5 h-3.5" />
+                        <ItemArtPlate itemId="scroll_fireball" name="火球术焦边残卷" size="xs" category="tactical" />
                         <span>焚毁火球术残卷（×{scrollQty}）</span>
                       </button>
                     )}
@@ -1170,9 +1226,10 @@ export default function App() {
                             prev ? performSkirmishAction(prev, 'fire_oil') : prev
                           );
                         }}
-                        className="py-1.5 px-3 rounded-md border border-[#6e4a2b] bg-[#261a12] hover:border-[#c89b54] text-xs text-[#f4dfb6] cursor-pointer whitespace-nowrap transition-colors"
+                        className="py-1.5 px-2.5 rounded-md border border-[#6e4a2b] bg-[#261a12] hover:border-[#c89b54] text-xs text-[#f4dfb6] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
-                        投掷火油（×{fireOilQty}）
+                        <ItemArtPlate itemId="fire_oil" name="封蜡火油瓶" size="xs" category="tactical" />
+                        <span>投掷火油（×{fireOilQty}）</span>
                       </button>
                     )}
 
@@ -1193,9 +1250,10 @@ export default function App() {
                             prev ? performSkirmishAction(prev, 'smoke_powder') : prev
                           );
                         }}
-                        className="py-1.5 px-3 rounded-md border border-[#4a4452] bg-[#1e1b22] hover:border-[#c89b54] text-xs text-[#dfd8e6] cursor-pointer whitespace-nowrap transition-colors"
+                        className="py-1.5 px-2.5 rounded-md border border-[#4a4452] bg-[#1e1b22] hover:border-[#c89b54] text-xs text-[#dfd8e6] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
-                        撒石灰粉（×{smokeQty}）
+                        <ItemArtPlate itemId="smoke_powder" name="致盲石灰粉" size="xs" category="tactical" />
+                        <span>撒石灰粉（×{smokeQty}）</span>
                       </button>
                     )}
 
@@ -1357,70 +1415,79 @@ export default function App() {
 
         {/* Desktop Tactical Drawer */}
         <div className="hidden lg:block w-[370px] xl:w-[400px] shrink-0 h-full">
-          <TacticalDrawer
-            state={state}
-            activeTab={activeTab}
-            onTabChange={(t) => {
-              playTone('click', sfxEnabled);
-              setActiveTab(t);
-            }}
-            onUseItem={handleUseItemWithSfx}
-            onBuySupply={(kind) => {
-              playTone('coin', sfxEnabled);
-              setState((prev) => (prev ? buySupplyDeterministic(prev, kind) : prev));
-            }}
-            onSellItem={(itemId) => {
-              playTone('coin', sfxEnabled);
-              setState((prev) => (prev ? sellTradeItemDeterministic(prev, itemId) : prev));
-            }}
-            onRefreshRumors={() => {
-              playTone('coin', sfxEnabled);
-              setState((prev) => (prev ? refreshMarketRumorsDeterministic(prev) : prev));
-            }}
-            onUpgradeFacility={(fac) => {
-              playTone('coin', sfxEnabled);
-              setState((prev) => (prev ? upgradeFacilityDeterministic(prev, fac) : prev));
-            }}
-            onUnlockPerk={(pk: PerkId) => {
-              playTone('coin', sfxEnabled);
-              setState((prev) => (prev ? unlockPerkDeterministic(prev, pk) : prev));
-            }}
-            onRecruitCompanion={(cid) => {
-              playTone('coin', sfxEnabled);
-              setState((prev) => (prev ? recruitCompanionDeterministic(prev, cid) : prev));
-            }}
-            onAssignCompanion={(cid, a: AssignmentType) => {
-              playTone('click', sfxEnabled);
-              setState((prev) =>
-                prev ? setCompanionAssignmentDeterministic(prev, cid, a) : prev
-              );
-            }}
-            onFocusCompanion={handleFocusCompanion}
-            onTravelNode={(nid) => handleTravelWithSfx(nid, false)}
-            onAcceptContract={(ctId) => {
-              playTone('coin', sfxEnabled);
-              setState((prev) => (prev ? acceptContractDeterministic(prev, ctId) : prev));
-            }}
-            onSendRaven={(cid, txt) => {
-              playTone('click', sfxEnabled);
-              setState((prev) => (prev ? sendRavenDeterministic(prev, cid, txt) : prev));
-            }}
-            onInspectCompanion={(cid) => {
-              playTone('click', sfxEnabled);
-              setInspectedCompanionId(cid);
-            }}
-            onOpen3dDiorama={() => {
-              playTone('click', sfxEnabled);
-              setShow3dModal(true);
-            }}
-            onOpenWarTable={(nid) => {
-              playTone('click', sfxEnabled);
-              setWarTableNodeId(nid || state.nodeId);
-            }}
-            pause3dPreview={
-              show3dModal || Boolean(warTableNodeId) || showCodexModal || mobileDrawerOpen
+          <Suspense
+            fallback={
+              <div className="h-full bg-[#121014] border-l border-[#2a252c] flex items-center justify-center text-xs font-data text-[#8d8374]">
+                载入行会战术账本……
+              </div>
             }
-          />
+          >
+            <TacticalDrawer
+              state={state}
+              activeTab={activeTab}
+              onTabChange={(t) => {
+                playTone('click', sfxEnabled);
+                setActiveTab(t);
+              }}
+              onUseItem={handleUseItemWithSfx}
+              onBuySupply={(kind) => {
+                playTone('coin', sfxEnabled);
+                setState((prev) => (prev ? buySupplyDeterministic(prev, kind) : prev));
+              }}
+              onSellItem={(itemId) => {
+                playTone('coin', sfxEnabled);
+                setState((prev) => (prev ? sellTradeItemDeterministic(prev, itemId) : prev));
+              }}
+              onRefreshRumors={() => {
+                playTone('coin', sfxEnabled);
+                setState((prev) => (prev ? refreshMarketRumorsDeterministic(prev) : prev));
+              }}
+              onUpgradeFacility={(fac) => {
+                playTone('coin', sfxEnabled);
+                setState((prev) => (prev ? upgradeFacilityDeterministic(prev, fac) : prev));
+              }}
+              onUnlockPerk={(pk: PerkId) => {
+                playTone('coin', sfxEnabled);
+                setState((prev) => (prev ? unlockPerkDeterministic(prev, pk) : prev));
+              }}
+              onToggleRelic={(rid: RelicId) => {
+                playTone('coin', sfxEnabled);
+                setState((prev) => (prev ? toggleEquipRelicDeterministic(prev, rid) : prev));
+              }}
+              onRecruitCompanion={(cid) => {
+                playTone('coin', sfxEnabled);
+                setState((prev) => (prev ? recruitCompanionDeterministic(prev, cid) : prev));
+              }}
+              onAssignCompanion={(cid, a: AssignmentType) => {
+                playTone('click', sfxEnabled);
+                setState((prev) =>
+                  prev ? setCompanionAssignmentDeterministic(prev, cid, a) : prev
+                );
+              }}
+              onFocusCompanion={handleFocusCompanion}
+              onTravelNode={(nid) => handleTravelWithSfx(nid, false)}
+              onAcceptContract={(ctId) => {
+                playTone('coin', sfxEnabled);
+                setState((prev) => (prev ? acceptContractDeterministic(prev, ctId) : prev));
+              }}
+              onSendRaven={(cid, txt) => {
+                playTone('click', sfxEnabled);
+                setState((prev) => (prev ? sendRavenDeterministic(prev, cid, txt) : prev));
+              }}
+              onInspectCompanion={(cid) => {
+                playTone('click', sfxEnabled);
+                setInspectedCompanionId(cid);
+              }}
+              onOpenCaravanShowcase={(focus) => {
+                playTone('click', sfxEnabled);
+                setDioramaFocus(focus || 'overview');
+              }}
+              onOpenWarTable={(nid) => {
+                playTone('click', sfxEnabled);
+                setWarTableNodeId(nid || state.nodeId);
+              }}
+            />
+          </Suspense>
         </div>
 
         {/* Mobile Overlay Drawer */}
@@ -1440,73 +1507,82 @@ export default function App() {
                 </button>
               </div>
               <div className="flex-1 min-h-0">
-                <TacticalDrawer
-                  state={state}
-                  activeTab={activeTab}
-                  onTabChange={(t) => {
-                    playTone('click', sfxEnabled);
-                    setActiveTab(t);
-                  }}
-                  onUseItem={handleUseItemWithSfx}
-                  onBuySupply={(kind) => {
-                    playTone('coin', sfxEnabled);
-                    setState((prev) => (prev ? buySupplyDeterministic(prev, kind) : prev));
-                  }}
-                  onSellItem={(itemId) => {
-                    playTone('coin', sfxEnabled);
-                    setState((prev) => (prev ? sellTradeItemDeterministic(prev, itemId) : prev));
-                  }}
-                  onRefreshRumors={() => {
-                    playTone('coin', sfxEnabled);
-                    setState((prev) => (prev ? refreshMarketRumorsDeterministic(prev) : prev));
-                  }}
-                  onUpgradeFacility={(fac) => {
-                    playTone('coin', sfxEnabled);
-                    setState((prev) => (prev ? upgradeFacilityDeterministic(prev, fac) : prev));
-                  }}
-                  onUnlockPerk={(pk: PerkId) => {
-                    playTone('coin', sfxEnabled);
-                    setState((prev) => (prev ? unlockPerkDeterministic(prev, pk) : prev));
-                  }}
-                  onRecruitCompanion={(cid) => {
-                    playTone('coin', sfxEnabled);
-                    setState((prev) => (prev ? recruitCompanionDeterministic(prev, cid) : prev));
-                  }}
-                  onAssignCompanion={(cid, a) => {
-                    playTone('click', sfxEnabled);
-                    setState((prev) =>
-                      prev ? setCompanionAssignmentDeterministic(prev, cid, a) : prev
-                    );
-                  }}
-                  onFocusCompanion={handleFocusCompanion}
-                  onTravelNode={(nid) => handleTravelWithSfx(nid, true)}
-                  onAcceptContract={(ctId) => {
-                    playTone('coin', sfxEnabled);
-                    setState((prev) => (prev ? acceptContractDeterministic(prev, ctId) : prev));
-                  }}
-                  onSendRaven={(cid, txt) => {
-                    playTone('click', sfxEnabled);
-                    setState((prev) => (prev ? sendRavenDeterministic(prev, cid, txt) : prev));
-                  }}
-                  onInspectCompanion={(cid) => {
-                    playTone('click', sfxEnabled);
-                    setMobileDrawerOpen(false);
-                    setInspectedCompanionId(cid);
-                  }}
-                  onOpen3dDiorama={() => {
-                    playTone('click', sfxEnabled);
-                    setMobileDrawerOpen(false);
-                    setShow3dModal(true);
-                  }}
-                  onOpenWarTable={(nid) => {
-                    playTone('click', sfxEnabled);
-                    setMobileDrawerOpen(false);
-                    setWarTableNodeId(nid || state.nodeId);
-                  }}
-                  pause3dPreview={
-                    show3dModal || Boolean(warTableNodeId) || showCodexModal || !mobileDrawerOpen
+                <Suspense
+                  fallback={
+                    <div className="h-full bg-[#121014] flex items-center justify-center text-xs font-data text-[#8d8374]">
+                      载入行会战术账本……
+                    </div>
                   }
-                />
+                >
+                  <TacticalDrawer
+                    state={state}
+                    activeTab={activeTab}
+                    onTabChange={(t) => {
+                      playTone('click', sfxEnabled);
+                      setActiveTab(t);
+                    }}
+                    onUseItem={handleUseItemWithSfx}
+                    onBuySupply={(kind) => {
+                      playTone('coin', sfxEnabled);
+                      setState((prev) => (prev ? buySupplyDeterministic(prev, kind) : prev));
+                    }}
+                    onSellItem={(itemId) => {
+                      playTone('coin', sfxEnabled);
+                      setState((prev) => (prev ? sellTradeItemDeterministic(prev, itemId) : prev));
+                    }}
+                    onRefreshRumors={() => {
+                      playTone('coin', sfxEnabled);
+                      setState((prev) => (prev ? refreshMarketRumorsDeterministic(prev) : prev));
+                    }}
+                    onUpgradeFacility={(fac) => {
+                      playTone('coin', sfxEnabled);
+                      setState((prev) => (prev ? upgradeFacilityDeterministic(prev, fac) : prev));
+                    }}
+                    onUnlockPerk={(pk: PerkId) => {
+                      playTone('coin', sfxEnabled);
+                      setState((prev) => (prev ? unlockPerkDeterministic(prev, pk) : prev));
+                    }}
+                    onToggleRelic={(rid: RelicId) => {
+                      playTone('coin', sfxEnabled);
+                      setState((prev) => (prev ? toggleEquipRelicDeterministic(prev, rid) : prev));
+                    }}
+                    onRecruitCompanion={(cid) => {
+                      playTone('coin', sfxEnabled);
+                      setState((prev) => (prev ? recruitCompanionDeterministic(prev, cid) : prev));
+                    }}
+                    onAssignCompanion={(cid, a) => {
+                      playTone('click', sfxEnabled);
+                      setState((prev) =>
+                        prev ? setCompanionAssignmentDeterministic(prev, cid, a) : prev
+                      );
+                    }}
+                    onFocusCompanion={handleFocusCompanion}
+                    onTravelNode={(nid) => handleTravelWithSfx(nid, true)}
+                    onAcceptContract={(ctId) => {
+                      playTone('coin', sfxEnabled);
+                      setState((prev) => (prev ? acceptContractDeterministic(prev, ctId) : prev));
+                    }}
+                    onSendRaven={(cid, txt) => {
+                      playTone('click', sfxEnabled);
+                      setState((prev) => (prev ? sendRavenDeterministic(prev, cid, txt) : prev));
+                    }}
+                    onInspectCompanion={(cid) => {
+                      playTone('click', sfxEnabled);
+                      setMobileDrawerOpen(false);
+                      setInspectedCompanionId(cid);
+                    }}
+                    onOpenCaravanShowcase={(focus) => {
+                      playTone('click', sfxEnabled);
+                      setMobileDrawerOpen(false);
+                      setDioramaFocus(focus || 'overview');
+                    }}
+                    onOpenWarTable={(nid) => {
+                      playTone('click', sfxEnabled);
+                      setMobileDrawerOpen(false);
+                      setWarTableNodeId(nid || state.nodeId);
+                    }}
+                  />
+                </Suspense>
               </div>
             </div>
           </div>
@@ -1526,6 +1602,7 @@ export default function App() {
                   src="/src/assets/images/stage_caravan_travel_1797276323731.jpg"
                   alt="车队拔营启程"
                   referrerPolicy="no-referrer"
+                  decoding="async"
                   className="w-full h-full object-cover object-center animate-stage-drift"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#120f14] via-[#120f14]/25 to-transparent" />
@@ -1547,68 +1624,78 @@ export default function App() {
           </div>
         )}
 
-        {/* Full War Table Strategic Map Modal */}
-        {warTableNodeId && (
-          <WarTableMapModal
-            currentNodeId={state.nodeId}
-            initialSelectedNodeId={warTableNodeId}
-            canTravel={state.sceneMode !== 'crisis' && !state.activeDilemma}
-            fuelAvailable={state.caravan.fuel}
-            hasForcedMarch={state.unlockedPerks.includes('forced_march')}
-            contracts={state.contracts}
-            onTravelNode={(nid) => handleTravelWithSfx(nid, true)}
-            onClose={() => setWarTableNodeId(null)}
-          />
-        )}
+        {/* Lazy-loaded Heavy Modals */}
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[#08070a]/85 flex items-center justify-center text-xs font-data text-[#c89b54]">
+              正在加载卷宗绘卷……
+            </div>
+          }
+        >
+          {warTableNodeId && (
+            <WarTableMapModal
+              currentNodeId={state.nodeId}
+              initialSelectedNodeId={warTableNodeId}
+              canTravel={state.sceneMode !== 'crisis' && !state.activeDilemma}
+              fuelAvailable={state.caravan.fuel}
+              hasForcedMarch={state.unlockedPerks.includes('forced_march')}
+              contracts={state.contracts}
+              onTravelNode={(nid) => handleTravelWithSfx(nid, true)}
+              onClose={() => setWarTableNodeId(null)}
+            />
+          )}
 
-        {/* Guild Codex Gallery Modal */}
-        {showCodexModal && (
-          <GuildCodexModal
-            state={state}
-            onSelectMapNode={(nid) => {
-              setShowCodexModal(false);
-              setWarTableNodeId(nid);
-            }}
-            onClose={() => setShowCodexModal(false)}
-          />
-        )}
+          {showCodexModal && (
+            <GuildCodexModal
+              state={state}
+              onSelectMapNode={(nid) => {
+                setShowCodexModal(false);
+                setWarTableNodeId(nid);
+              }}
+              onClose={() => setShowCodexModal(false)}
+            />
+          )}
 
-        {/* Full 3D Caravan Diorama Modal */}
-        {show3dModal && (
-          <CaravanDioramaModal
-            hull={state.caravan.hull}
-            maxHull={state.caravan.maxHull}
-            wagonsLevel={state.caravan.wagonsLevel}
-            forgeLevel={state.caravan.forgeLevel}
-            infirmaryLevel={state.caravan.infirmaryLevel}
-            hour={state.hour}
-            weather={state.weather}
-            nodeName={node.name}
-            nodeBackdrop={node.backdrop}
-            onClose={() => setShow3dModal(false)}
-          />
-        )}
+          {showCardExport && (
+            <CardExportModal state={state} onClose={() => setShowCardExport(false)} />
+          )}
 
-        {/* Companion Dossier Modal */}
-        {inspectedCompanion && (
-          <CompanionDossierModal
-            companion={inspectedCompanion}
-            isPresent={presentIdSet.has(inspectedCompanion.id)}
-            day={state.day}
-            inventory={state.inventory}
-            onClose={() => setInspectedCompanionId(null)}
-            onAssign={(assignment) => {
-              playTone('click', sfxEnabled);
-              setState((prev) =>
-                prev
-                  ? setCompanionAssignmentDeterministic(prev, inspectedCompanion.id, assignment)
-                  : prev
-              );
-            }}
-            onUseItem={(itemId) => handleUseItemWithSfx(itemId, inspectedCompanion.id)}
-            onFocusChat={() => handleFocusCompanion(inspectedCompanion.name)}
-          />
-        )}
+          {dioramaFocus && (
+            <CaravanDiorama25DModal
+              hull={state.caravan.hull}
+              maxHull={state.caravan.maxHull}
+              wagonsLevel={state.caravan.wagonsLevel}
+              forgeLevel={state.caravan.forgeLevel}
+              infirmaryLevel={state.caravan.infirmaryLevel}
+              hour={state.hour}
+              weather={state.weather}
+              nodeName={node.name}
+              nodeBackdrop={node.backdrop}
+              initialFocus={dioramaFocus}
+              onClose={() => setDioramaFocus(null)}
+            />
+          )}
+
+          {inspectedCompanion && (
+            <CompanionDossierModal
+              companion={inspectedCompanion}
+              isPresent={presentIdSet.has(inspectedCompanion.id)}
+              day={state.day}
+              inventory={state.inventory}
+              onClose={() => setInspectedCompanionId(null)}
+              onAssign={(assignment) => {
+                playTone('click', sfxEnabled);
+                setState((prev) =>
+                  prev
+                    ? setCompanionAssignmentDeterministic(prev, inspectedCompanion.id, assignment)
+                    : prev
+                );
+              }}
+              onUseItem={(itemId) => handleUseItemWithSfx(itemId, inspectedCompanion.id)}
+              onFocusChat={() => handleFocusCompanion(inspectedCompanion.name)}
+            />
+          )}
+        </Suspense>
 
         {/* Game Over Modal */}
         {state.screen === 'GAME_OVER' && (

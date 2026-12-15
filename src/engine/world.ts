@@ -1,12 +1,16 @@
 import {
+  BondSynergyDefinition,
   Companion,
   Contract,
   EnemyTemplate,
   InventoryItem,
   OriginPreset,
   PerkId,
+  RelicDefinition,
   WorldNode,
 } from './types';
+
+export const CARD_COVER_ART = '/src/assets/images/ashen_caravan_card_cover_1797324537245.jpg';
 
 export const STAGE_BACKDROPS = {
   camp: '/src/assets/images/caravan_camp_stage_1797273412235.jpg',
@@ -16,6 +20,67 @@ export const STAGE_BACKDROPS = {
   crow_chapel: '/src/assets/images/stage_crow_chapel_1797275189872.jpg',
   broken_halberd: '/src/assets/images/stage_broken_halberd_1797275191102.jpg',
 };
+
+export const RELIC_CATALOG: RelicDefinition[] = [
+  {
+    id: 'nightcrow_lantern',
+    name: '夜鸦暗火风灯',
+    subtitle: '走私暗桩信物 · 无烟冷焰',
+    effectSummary: '抵消高危据点无火把探索惩罚，集镇与黑市交易售价 +12%',
+    originHint: '除名清算人初始携带，或于迷雾渡口/荒野遗箱发掘',
+  },
+  {
+    id: 'dwarf_anvil_core',
+    name: '矮人秘银砧心',
+    subtitle: '炉火车厢基座 · 沉铁鸣响',
+    effectSummary: '过夜修车效率额外 +4，战斗中重击与武器破甲伤害 +2',
+    originHint: '破产辎重官初始携带，或于锈血矿坑/断戟高地发掘',
+  },
+  {
+    id: 'saint_censer',
+    name: '黑鸦圣堂青铜香炉',
+    subtitle: '旧教遗存圣器 · 宁神灰香',
+    effectSummary: '每日过夜全员额外平复 -5 压力，神术治疗回复量 +3',
+    originHint: '流亡学者初始携带，或于黑鸦圣堂废墟净化获取',
+  },
+  {
+    id: 'bronze_astrolabe',
+    name: '旧帝国黄铜星盘',
+    subtitle: '边境行军仪轨 · 辨向罗盘',
+    effectSummary: '探索搜刮机巧检定 +1，远途迁徙必定节省 1 份燃料（最少 1）',
+    originHint: '探索碎疆走廊高危据点或击溃终局首领缴获',
+  },
+];
+
+export const BOND_SYNERGIES: BondSynergyDefinition[] = [
+  {
+    id: 'shield_and_alchemist',
+    name: '铁盾与药刃',
+    companionIds: ['aldric', 'vespera'],
+    minTrust: 38,
+    combatLabel: '合击·盾护淬火',
+    passiveDesc: '双方同在场时彼此制约却高效互补，解锁「盾护淬火」合击',
+    comboDesc: '消耗维斯佩拉 1 法术位：奥德里克立盾护阵减伤，同时炼金火轰炸并压制敌势',
+  },
+  {
+    id: 'forge_and_silver',
+    name: '炉火与银羽',
+    companionIds: ['mira', 'kael'],
+    minTrust: 38,
+    combatLabel: '合击·破甲穿心矢',
+    passiveDesc: '营地可消耗 1 粗炼铁锭为凯尔随车锻箭（+4 弩矢）；同出战解锁穿甲合击',
+    comboDesc: '消耗 1 枚弩矢：米拉震开敌甲防线，凯尔紧跟穿透点射并压制目标',
+  },
+  {
+    id: 'vigil_and_spade',
+    name: '圣祷与铁锹',
+    companionIds: ['seraphina', 'baron'],
+    minTrust: 35,
+    combatLabel: '合击·安魂净葬',
+    passiveDesc: '战后默契超度与收敛，降低全队战斗余悸压力',
+    comboDesc: '0 消耗合击：双人夹击重创敌阵，同时挽救重伤同伴 +6 HP 并安抚全队压力 -5',
+  },
+];
 
 export const PERK_CATALOG: Array<{ id: PerkId; name: string; cost: number; desc: string }> = [
   {

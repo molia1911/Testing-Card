@@ -184,6 +184,7 @@ export function EnemyArtPlate({
         src={src}
         alt={name || templateId}
         referrerPolicy="no-referrer"
+        decoding="async"
         onError={() => setFailed(true)}
         className="w-full h-full object-cover object-center"
       />
@@ -264,6 +265,7 @@ export function CompanionPortrait({
       src={src}
       alt={name}
       referrerPolicy="no-referrer"
+      decoding="async"
       onError={() => setFailed(true)}
       className={`${className} rounded-md object-cover border border-[#3b343c] shrink-0 ${
         grayscale ? 'grayscale' : ''
@@ -332,6 +334,344 @@ export function CaravanSchematicSvg({
           <circle cx="62" cy="44" r="7" fill="#110f13" stroke="#c89b54" strokeWidth="1.6" />
         </g>
       </svg>
+    </div>
+  );
+}
+
+const ITEM_PAINTED_ART: Record<string, string> = {
+  fire_oil: '/src/assets/images/item_fire_oil_1797323207460.jpg',
+  herb_poultice: '/src/assets/images/item_herb_poultice_1797323208940.jpg',
+  scroll_fireball: '/src/assets/images/item_scroll_fireball_1797323208278.jpg',
+  incense: '/src/assets/images/item_incense_1797323208243.jpg',
+  ancient_relic: '/src/assets/images/item_ancient_relic_1797323208668.jpg',
+};
+
+function ItemFallbackSvg({ itemId }: { itemId: string }) {
+  return (
+    <svg viewBox="0 0 40 40" className="w-full h-full" aria-hidden="true">
+      <defs>
+        <radialGradient id={`bg_${itemId}`} cx="50%" cy="40%" r="65%">
+          <stop offset="0%" stopColor="#2c2420" />
+          <stop offset="100%" stopColor="#121014" />
+        </radialGradient>
+        <linearGradient id={`metal_${itemId}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#ead29a" />
+          <stop offset="55%" stopColor="#b08443" />
+          <stop offset="100%" stopColor="#5c4220" />
+        </linearGradient>
+      </defs>
+      <rect width="40" height="40" fill={`url(#bg_${itemId})`} />
+
+      {itemId === 'torch' && (
+        <>
+          <path d="M19 6 C14 11, 16 17, 20 18 C24 17, 26 11, 21 6 C22 10, 20 12, 19 6 Z" fill="#eb8a3e" />
+          <path d="M19.5 10 C17.5 13, 18.5 16.5, 20 17.2 C21.5 16.5, 22.5 13, 20.5 10 Z" fill="#f7d883" />
+          <rect x="17" y="17" width="6" height="4" rx="1" fill="#4f3524" stroke="#a67c46" strokeWidth="0.9" />
+          <path d="M18.2 21 L21.8 21 L20.8 34 L19.2 34 Z" fill="#5e402c" stroke="#302016" strokeWidth="0.8" />
+        </>
+      )}
+
+      {itemId === 'bandage' && (
+        <>
+          <ellipse cx="20" cy="21" rx="10" ry="7" fill="#cfc3ab" stroke="#7d715c" strokeWidth="1" />
+          <ellipse cx="20" cy="18" rx="9.5" ry="5.2" fill="#e6dcc6" stroke="#998b73" strokeWidth="0.9" />
+          <ellipse cx="20" cy="18" rx="3.4" ry="1.8" fill="#53493e" />
+          <path d="M26 22 L33 27 L30 30 L21 25 Z" fill="#d9ceb8" stroke="#857864" strokeWidth="0.8" />
+          <path d="M17 22 L23 22 M20 19.5 L20 24.5" stroke="#a83b38" strokeWidth="1.5" />
+        </>
+      )}
+
+      {itemId === 'smoke_powder' && (
+        <>
+          <path d="M13 18 C10 24, 11 32, 20 32 C29 32, 30 24, 27 18 L23 13 L17 13 Z" fill="#4f4857" stroke="#9d92a8" strokeWidth="1" />
+          <path d="M15 13 L25 13 L23 10 L17 10 Z" fill="#706678" />
+          <line x1="16" y1="15.5" x2="24" y2="15.5" stroke="#c89b54" strokeWidth="1.4" />
+          <circle cx="14" cy="10" r="2.2" fill="#b7b1bf" opacity="0.45" />
+          <circle cx="27" cy="9" r="1.8" fill="#b7b1bf" opacity="0.35" />
+        </>
+      )}
+
+      {itemId === 'silver_bolts' && (
+        <>
+          <line x1="11" y1="29" x2="27" y2="11" stroke="#b5bec7" strokeWidth="1.8" />
+          <polygon points="29,9 23.5,11 27,14.5" fill="#e3ecf5" />
+          <line x1="14" y1="31" x2="30" y2="13" stroke="#9ea8b3" strokeWidth="1.6" />
+          <polygon points="32,11 26.5,13 30,16.5" fill="#d6e2ed" />
+          <path d="M10 26 L13 29 L11 32 L8 29 Z" fill="#8c3b38" />
+          <path d="M13 28 L16 31 L14 34 L11 31 Z" fill="#a84844" />
+        </>
+      )}
+
+      {itemId === 'repair_kit' && (
+        <>
+          <rect x="8" y="15" width="24" height="15" rx="2" fill="#4a3425" stroke={`url(#metal_${itemId})`} strokeWidth="1.2" />
+          <path d="M15 15 L15 11.5 L25 11.5 L25 15" fill="none" stroke={`url(#metal_${itemId})`} strokeWidth="1.4" />
+          <line x1="8" y1="21" x2="32" y2="21" stroke="#c89b54" strokeWidth="1" opacity="0.7" />
+          <rect x="18" y="19" width="4" height="5" rx="0.6" fill="#e6c27a" />
+        </>
+      )}
+
+      {itemId === 'iron_scrap' && (
+        <>
+          <polygon points="9,24 14,15 26,15 31,24 27,29 13,29" fill="#4b525c" stroke="#8e9aa8" strokeWidth="1" />
+          <polygon points="14,15 26,15 24,20 16,20" fill="#77828f" />
+          <polygon points="12,18 19,11 29,12 24,18" fill="#5e6773" stroke="#a6b2bf" strokeWidth="0.9" />
+        </>
+      )}
+
+      {itemId === 'ashen_salt' && (
+        <>
+          <polygon points="15,28 19,11 23,12 21,28" fill="#9da3b5" stroke="#dce2f0" strokeWidth="0.9" />
+          <polygon points="21,29 25,15 29,18 25,29" fill="#787d91" stroke="#c4cae0" strokeWidth="0.8" />
+          <polygon points="11,29 13,18 17,20 16,29" fill="#686e82" stroke="#b8bfd6" strokeWidth="0.8" />
+          <circle cx="20" cy="10" r="1.4" fill="#d98bf0" opacity="0.7" />
+        </>
+      )}
+
+      {itemId === 'rations' && (
+        <>
+          <ellipse cx="20" cy="24" rx="11" ry="6.5" fill="#9c6c39" stroke="#d4a366" strokeWidth="1" />
+          <path d="M11 22 C13 15, 27 15, 29 22 Z" fill="#b88449" />
+          <path d="M15 17 L18 21 M20 16 L22 20 M24 17 L25 21" stroke="#6b4420" strokeWidth="1.2" />
+          <path d="M12 28 L28 28" stroke="#52351a" strokeWidth="1.4" />
+        </>
+      )}
+
+      {itemId === 'fuel' && (
+        <>
+          <path d="M13 12 L27 12 L29 29 L11 29 Z" fill="#3a291f" stroke={`url(#metal_${itemId})`} strokeWidth="1.1" />
+          <line x1="12" y1="18" x2="28" y2="18" stroke="#b08443" strokeWidth="1.2" />
+          <line x1="11.5" y1="24" x2="28.5" y2="24" stroke="#b08443" strokeWidth="1.2" />
+          <circle cx="20" cy="21" r="2.2" fill="#d97736" />
+        </>
+      )}
+
+      {![
+        'torch',
+        'bandage',
+        'smoke_powder',
+        'silver_bolts',
+        'repair_kit',
+        'iron_scrap',
+        'ashen_salt',
+        'rations',
+        'fuel',
+      ].includes(itemId) && (
+        <>
+          <circle cx="20" cy="20" r="9" fill="#2c2420" stroke={`url(#metal_${itemId})`} strokeWidth="1.4" />
+          <polygon points="20,13 25,20 20,27 15,20" fill="#c89b54" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+export function ItemArtPlate({
+  itemId,
+  name,
+  size = 'md',
+  category,
+}: {
+  itemId: string;
+  name?: string;
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  category?: 'supply' | 'medical' | 'tactical' | 'trade';
+}) {
+  const [failed, setFailed] = useState(false);
+  const src = ITEM_PAINTED_ART[itemId];
+
+  const sizeClass =
+    size === 'xs'
+      ? 'w-5 h-5 rounded'
+      : size === 'sm'
+      ? 'w-8 h-8 rounded'
+      : size === 'lg'
+      ? 'w-14 h-14 rounded-md'
+      : 'w-10 h-10 rounded-md';
+
+  const ringClass =
+    category === 'tactical'
+      ? 'border-[#7a4b35]'
+      : category === 'medical'
+      ? 'border-[#3d634a]'
+      : category === 'trade'
+      ? 'border-[#735c35]'
+      : 'border-[#3b343e]';
+
+  return (
+    <div
+      className={`${sizeClass} overflow-hidden border ${ringClass} bg-[#121015] shrink-0 flex items-center justify-center shadow-inner`}
+      title={name}
+    >
+      {src && !failed ? (
+        <img
+          src={src}
+          alt={name || itemId}
+          referrerPolicy="no-referrer"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="w-full h-full object-cover object-center"
+        />
+      ) : (
+        <ItemFallbackSvg itemId={itemId} />
+      )}
+    </div>
+  );
+}
+
+type GaugeTone = 'emerald' | 'crimson' | 'brass' | 'azure';
+
+const GAUGE_COLORS: Record<GaugeTone, { fill: string; text: string }> = {
+  emerald: { fill: '#7db388', text: '#8ec99a' },
+  crimson: { fill: '#cf5c57', text: '#e57b76' },
+  brass: { fill: '#c89b54', text: '#e6c27a' },
+  azure: { fill: '#6e9ec7', text: '#8ab8de' },
+};
+
+export function StatGaugeBar({
+  label,
+  value,
+  max,
+  segments = 4,
+  tone = 'brass',
+  statusText,
+  compact = false,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  segments?: number;
+  tone?: GaugeTone;
+  statusText?: string;
+  compact?: boolean;
+}) {
+  const safeMax = Math.max(1, max);
+  const ratio = Math.max(0, Math.min(1, value / safeMax));
+  const palette = GAUGE_COLORS[tone];
+
+  return (
+    <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className="text-[#9b9181] truncate">{label}</span>
+        <span className="font-data whitespace-nowrap" style={{ color: palette.text }}>
+          {value}/{max}
+          {statusText ? ` · ${statusText}` : ''}
+        </span>
+      </div>
+      <div className="relative h-2 rounded-sm bg-[#211c24] border border-[#322b35] overflow-hidden">
+        <div
+          className="h-full origin-left transition-transform duration-200"
+          style={{
+            backgroundColor: palette.fill,
+            transform: `scaleX(${ratio})`,
+          }}
+        />
+        {segments > 1 && (
+          <div className="absolute inset-0 flex pointer-events-none">
+            {Array.from({ length: segments }).map((_, i) => (
+              <div
+                key={i}
+                className={`flex-1 ${i < segments - 1 ? 'border-r border-[#0f0d12]/80' : ''}`}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function RadialVitalDial({
+  value,
+  max,
+  label,
+  sublabel,
+  tone = 'brass',
+  size = 64,
+}: {
+  value: number;
+  max: number;
+  label: string;
+  sublabel?: string;
+  tone?: GaugeTone;
+  size?: number;
+}) {
+  const safeMax = Math.max(1, max);
+  const ratio = Math.max(0, Math.min(1, value / safeMax));
+  const palette = GAUGE_COLORS[tone];
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  const dashOffset = c * (1 - ratio);
+
+  return (
+    <div className="p-2.5 rounded-lg bg-[#100e13] border border-[#2a242d] flex flex-col items-center text-center gap-1">
+      <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
+        <svg viewBox="0 0 60 60" className="w-full h-full -rotate-90" aria-hidden="true">
+          <circle
+            cx="30"
+            cy="30"
+            r={r}
+            fill="none"
+            stroke="#241f28"
+            strokeWidth="4.5"
+          />
+          <circle
+            cx="30"
+            cy="30"
+            r={r}
+            fill="none"
+            stroke={palette.fill}
+            strokeWidth="4.5"
+            strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={dashOffset}
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="font-data text-xs font-semibold text-[#f4ecda] leading-none">
+            {value}
+          </span>
+          <span className="font-data text-[9px] text-[#8d8374] leading-none mt-0.5">/{max}</span>
+        </div>
+      </div>
+      <div className="text-[11px] font-medium text-[#d7ccb8] leading-tight">{label}</div>
+      {sublabel && (
+        <div className="text-[10px] font-data leading-tight" style={{ color: palette.text }}>
+          {sublabel}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AttributePipSeal({
+  label,
+  value,
+  max = 5,
+}: {
+  label: string;
+  value: number;
+  max?: number;
+}) {
+  const clamped = Math.max(0, Math.min(max, value));
+  return (
+    <div className="p-2 rounded bg-[#141117] border border-[#2b252e] flex items-center justify-between gap-2">
+      <span className="text-[11px] text-[#b8ae9c]">{label}</span>
+      <div className="flex items-center gap-1.5">
+        <span className="flex items-center gap-0.5" aria-hidden="true">
+          {Array.from({ length: max }).map((_, idx) => (
+            <span
+              key={idx}
+              className={`inline-block w-2 h-2 rotate-45 border ${
+                idx < clamped
+                  ? 'bg-[#c89b54] border-[#e6c27a]'
+                  : 'bg-[#1c1820] border-[#3c3442]'
+              }`}
+            />
+          ))}
+        </span>
+        <span className="font-data text-xs font-semibold text-[#e6c27a]">+{value}</span>
+      </div>
     </div>
   );
 }
