@@ -1,0 +1,6 @@
+{
+  "name": "灰轮行会 · The Ashen Caravan",
+  "description": "程序主导型暗黑奇幻 RPG、移动据点经营与群像沙盘交互原型（Program as Harness, LLM as Function）",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
